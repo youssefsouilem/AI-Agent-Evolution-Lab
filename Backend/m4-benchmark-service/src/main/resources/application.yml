@@ -1,0 +1,133 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: m4-benchmark-service
+  # Atelier RabbitMQ : connexion au broker (utilisée seulement si RABBITMQ_ENABLED=true)
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: 5672
+    username: guest
+    password: guest
+  cloud:
+    openfeign:
+      # Le client M1 n'est construit qu'au premier appel (M4 démarre même sans M1 ni Eureka)
+      lazy-attributes-resolution: true
+  config:
+    # Lit un fichier .env (clés secrètes) s'il existe. Ce fichier ne va JAMAIS sur Git.
+    import: "optional:file:.env[.properties],optional:file:./m4-benchmark-service/.env[.properties],optional:file:./Backend/m4-benchmark-service/.env[.properties]"
+  datasource:
+    # MySQL par défaut. Base m4_benchmark créée automatiquement ; tables créées au démarrage.
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:m4_benchmark}?createDatabaseIfNotExist=true&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USER:maram}
+    password: ${DB_PASSWORD:maram123}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  ai:
+    openai:
+      # Spring AI parle à Gemini par son adresse compatible OpenAI. Sans clé : valeur factice, aucun appel n'est fait.
+      api-key: ${GEMINI_API_KEY:${GOOGLE_API_KEY:non-configuree}}
+      base-url: https://generativelanguage.googleapis.com/v1beta/openai
+      chat:
+        completions-path: /chat/completions
+        options:
+          model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+          temperature: 0.0
+
+# Eureka désactivé par défaut : M4 démarre seul. Profil « eureka » pour s'inscrire (serveur sur 8761).
+# Variable EUREKA_ENABLED=true (dans .env) = M4 s'inscrit dans Eureka et trouve M1 par son nom.
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:false}
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+# Swagger : http://localhost:8084/swagger-ui.html  (JSON : /v3/api-docs)
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+
+management:
+  health:
+    rabbit:
+      # Pour que /actuator/health reste UP même si RabbitMQ est arrêté
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+m4:
+  rabbitmq:
+    # true = les événements (BATTLE_EVALUATED, SAFETY_TEST_COMPLETED) sont envoyés dans la queue benchmarkQueue
+    enabled: ${RABBITMQ_ENABLED:false}
+    # Consommateur de test dans M4 (affiche le message). Mettre false quand M7 écoute la queue.
+    test-consumer: ${RABBITMQ_TEST_CONSUMER:true}
+  async: true
+  # Adresse de M4 vue par Promptfoo (qui rappelle M4 pour parler à l'agent)
+  public-url: ${M4_PUBLIC_URL:http://localhost:8084}
+  scoring:
+    tokens-budget: 1000
+  retry:
+    base-delay-ms: 1000
+  simulation:
+    success-rate: 70
+  safety:
+    timeout-ms: 30000
+  security:
+    timeout-ms: 180000
+  m1:
+    # Vide = agent simulé. Pour le vrai M1 : M1_URL=http://localhost:PORT_M1 (ou http://m1-service dans Docker)
+    url: ${M1_URL:}
+    # Avec Eureka (EUREKA_ENABLED=true) et M1_URL vide : M4 cherche ce nom de service dans Eureka
+    use-eureka: ${EUREKA_ENABLED:false}
+    service-name: ${M1_SERVICE_NAME:m1-service}
+    # feign (par défaut) ou http (ancien client HTTP Java, secours)
+    client: ${M1_CLIENT:feign}
+    execute-path: ${M1_EXECUTE_PATH:/api/agents/versions/{id}/execute}
+  evaluation:
+    # Juge IA, dans cet ordre :
+    # 1) engine-url rempli : service Python DeepEval (ex. http://localhost:8190)
+    # 2) clé Gemini remplie : Spring AI (RelevancyEvaluator), puis à défaut le juge Gemini REST de M4
+    # 3) rien : calcul local par mots-clés
+    use-spring-ai: true
+    engine-url: ${EVALUATION_ENGINE_URL:}
+    timeout-ms: 60000
+    gemini:
+      api-key: ${GEMINI_API_KEY:${GOOGLE_API_KEY:}}
+      model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+
+---
+# Sans MySQL : base H2 en mémoire (démonstration rapide). Lancer avec le profil « h2 ».
+spring:
+  config:
+    activate:
+      on-profile: h2
+  datasource:
+    url: jdbc:h2:mem:m4;DB_CLOSE_DELAY=-1;MODE=MySQL
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+
+---
+spring:
+  config:
+    activate:
+      on-profile: eureka
+eureka:
+  client:
+    enabled: true
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+m4:
+  m1:
+    use-eureka: true
