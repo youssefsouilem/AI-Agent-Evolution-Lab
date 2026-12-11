@@ -1,0 +1,11 @@
+# Versions fixées exprès : le module optuna.terminator est marqué obsolète à partir d'Optuna 4.9.
+optuna==4.5.0
+scikit-learn>=1.4        # nécessaire à get_param_importances
+fastapi>=0.110
+uvicorn[standard]>=0.29
+psycopg2-binary>=2.9     # stockage Optuna dans PostgreSQL
+mlflow-skinny>=2.12      # facultatif : suivi des essais (bonus MLflow)
+# Facultatif : pour la borne de regret d'Optuna (arrêt automatique "précis"), ajouter torch et scipy.
+# Sans eux, le moteur utilise automatiquement la règle de secours (stagnation vs bruit).
+# torch
+# scipy
