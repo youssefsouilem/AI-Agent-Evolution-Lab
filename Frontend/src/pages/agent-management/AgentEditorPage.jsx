@@ -47,7 +47,7 @@ import {
   getCapabilities,
   listExecutions,
   listLlmModels,
-  assistAgent,
+  converseAgent,
   getAgentStats,
   adminArchiveAgent,
   adminDeleteAgent,
@@ -102,6 +102,7 @@ export default function AgentEditorPage() {
 
   // Scoped theme
   const [theme, setTheme] = useState('light')
+  useEffect(() => { localStorage.setItem('m1-editor-theme', theme) }, [theme])
 
   // Core Data
   const [agent, setAgent] = useState(null)
@@ -121,8 +122,8 @@ export default function AgentEditorPage() {
   const [renameInput, setRenameInput] = useState('')
 
   // Configuration state for version creation / draft
-  const [configModel, setConfigModel] = useState('gpt-4o-mini')
-  const [configProvider, setConfigProvider] = useState(null)
+  const [configModel, setConfigModel] = useState('openai/gpt-4o-mini')
+  const [configProvider, setConfigProvider] = useState('openrouter')
   const [configPrompt, setConfigPrompt] = useState('')
   const [configParams, setConfigParams] = useState({
     temperature: 0.7,
@@ -156,11 +157,18 @@ export default function AgentEditorPage() {
   const [assistMessages, setAssistMessages] = useState([
     {
       role: 'assistant',
-      text: "Bonjour ! Décrivez-moi le rôle ou la tâche de cet agent, et je vous proposerai un nom, des instructions système et les paramètres optimaux.",
+      text: "Bonjour ! Je vous aide à configurer cet agent. Indiquez ce que vous souhaitez modifier. Pour lui poser une question et tester son travail, utilisez Aperçu.",
     },
   ])
   const [pendingProposal, setPendingProposal] = useState(null)
   const [assistError, setAssistError] = useState(null)
+
+  useEffect(() => {
+    setAssistMessages([{ role: 'assistant', text: 'Bonjour ! Que souhaitez-vous configurer dans cet agent ? Pour tester sa tâche, ouvrez Aperçu.' }])
+    setPendingProposal(null)
+    setAssistInput('')
+    setAssistError(null)
+  }, [id])
 
   // Right Tab 2: Test (APERÇU) state
   const [testVersionId, setTestVersionId] = useState('')
@@ -210,6 +218,13 @@ export default function AgentEditorPage() {
       setConfigModel(replacement.id)
       setConfigProvider('gemini')
     }
+  }, [configModel, configProvider, llmProviders])
+
+  useEffect(() => {
+    if (configModel !== 'llama-3.3-70b-versatile' || (configProvider && configProvider !== 'groq')) return
+    const groq = llmProviders.find(provider => (provider.id || provider.provider) === 'groq')
+    const replacement = groq?.models?.find(model => model.id === 'openai/gpt-oss-20b')
+    if (replacement) { setConfigModel(replacement.id); setConfigProvider('groq') }
   }, [configModel, configProvider, llmProviders])
 
   // Load tools catalogue
@@ -490,28 +505,33 @@ export default function AgentEditorPage() {
     setAssistError(null)
 
     try {
-      const proposal = await assistAgent({
-        description: userText,
-        language: 'fr',
+      const response = await converseAgent({
+        message: userText,
         provider: selectedModelProvider,
         model: configModel,
+        draft: { name, description, systemPrompt: configPrompt,
+          configuration: { ...configParams, allowedToolIds: configTools } },
+        history: assistMessages.slice(-12).map(turn => ({role: turn.role,
+          content: (turn.text + (turn.proposal ? '\nProposition précédente : ' + JSON.stringify(turn.proposal) : '')).slice(0,4000)})),
       })
+      const proposal = response.proposal
       setPendingProposal(proposal)
       setAssistMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
-          text: `Voici ma proposition pour votre agent "${proposal.name}" :`,
+          text: response.reply,
           proposal,
         },
       ])
     } catch (err) {
       setAssistError(err)
+      setAssistInput(userText)
       setAssistMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
-          text: `Désolé, une erreur est survenue lors de l'assistance : ${err.message || 'Impossible de générer la proposition.'}`,
+          text: err.message || 'La proposition n’a pas pu être générée. Réessayez dans un instant.',
         },
       ])
     } finally {
@@ -539,6 +559,7 @@ export default function AgentEditorPage() {
       style: proposal.style ?? prev.style,
     }))
     setFeedback('Proposition appliquée aux champs de configuration.')
+    setPendingProposal(null)
     setTimeout(() => setFeedback(null), 3000)
   }
 
@@ -584,6 +605,7 @@ export default function AgentEditorPage() {
       setChatMessages((prev) => [...prev, botTurn])
     } catch (err) {
       setTestError(err)
+      setTestInput(inputMsg)
       const errTurn = {
         id: Date.now() + 1,
         role: 'assistant',
@@ -720,7 +742,7 @@ export default function AgentEditorPage() {
         {/* ==================================================================== */}
         <aside className="m1-rail">
           {/* Back link */}
-          <button type="button" className="m1-rail-back" onClick={() => navigate('/agents')}>
+          <button type="button" title="Retour aux agents" aria-label="Retour aux agents" className="m1-rail-back" onClick={() => navigate('/agents')}>
             <ArrowLeft size={14} /> Mes agents
           </button>
 
@@ -806,6 +828,7 @@ export default function AgentEditorPage() {
               type="button"
               className={`m1-rail-btn ${activeRailTab === 'config' ? 'active' : ''}`}
               onClick={() => setRailTab('config')}
+              title="Configurer" aria-label="Configurer"
             >
               <Sliders size={16} />
               <span>Configurer</span>
@@ -815,6 +838,7 @@ export default function AgentEditorPage() {
               type="button"
               className={`m1-rail-btn ${activeRailTab === 'endpoint' ? 'active' : ''}`}
               onClick={() => setRailTab('endpoint')}
+              title="Point d’accès" aria-label="Point d’accès"
             >
               <Code2 size={16} />
               <span>Point d'accès</span>
@@ -824,6 +848,7 @@ export default function AgentEditorPage() {
               type="button"
               className={`m1-rail-btn ${activeRailTab === 'logs' ? 'active' : ''}`}
               onClick={() => setRailTab('logs')}
+              title="Journaux" aria-label="Journaux"
             >
               <History size={16} />
               <span>Journaux</span>
@@ -833,6 +858,7 @@ export default function AgentEditorPage() {
               type="button"
               className={`m1-rail-btn ${activeRailTab === 'monitoring' ? 'active' : ''}`}
               onClick={() => setRailTab('monitoring')}
+              title="Monitoring" aria-label="Monitoring"
             >
               <Activity size={16} />
               <span>Monitoring</span>
@@ -869,6 +895,7 @@ export default function AgentEditorPage() {
         {/* ==================================================================== */}
         <section className="m1-center">
           {/* Top Sticky Bar */}
+          <div className="m1-config-heading"><div><small>AGENT STUDIO</small><h1>{name}</h1><p>Configurer le modèle, les instructions et les outils</p></div></div>
           <header className="m1-top-bar">
             <div className="m1-model-bar">
               {/* Model Selector Dropdown Button */}
@@ -1449,6 +1476,7 @@ export default function AgentEditorPage() {
             {rightTab === 'BUILD' && (
               <div className="m1-assist-container">
                 <div className="m1-assist-feed">
+                  {assistMessages.length === 1 && <div className="m1-assist-intro"><Sparkles size={30} /><h2>Configurez votre agent par conversation</h2><p>Posez une question sur sa configuration ou demandez une modification. L’assistant tient compte des champs actuels et de vos messages.</p><small>Les propositions attendent votre confirmation. Pour tester la tâche de l’agent, ouvrez Aperçu.</small></div>}
                   {assistMessages.map((msg, i) => (
                     <div
                       key={i}
@@ -1483,6 +1511,7 @@ export default function AgentEditorPage() {
                               className="m1-primary"
                               style={{ width: '100%', marginTop: 8, fontSize: 12, padding: '7px 12px' }}
                               onClick={() => handleApplyProposal(msg.proposal)}
+                              disabled={assistLoading || pendingProposal !== msg.proposal}
                             >
                               Appliquer à la configuration
                             </button>
@@ -1495,7 +1524,7 @@ export default function AgentEditorPage() {
                   {assistLoading && (
                     <div className="m1-assist-bubble m1-assist-bot" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                       <Spinner size={14} />
-                      <span style={{ fontSize: 12 }}>Génération de la proposition...</span>
+                      <span style={{ fontSize: 12 }}>L’assistant prépare sa réponse...</span>
                     </div>
                   )}
                 </div>
@@ -1522,7 +1551,7 @@ export default function AgentEditorPage() {
                     disabled={!assistInput.trim() || assistLoading || isReadOnly || !selectedModel?.available}
                     style={{ padding: '8px 12px' }}
                   >
-                    <Send size={14} />
+                    <Send size={14} /><span>Envoyer</span>
                   </button>
                 </form>
               </div>
@@ -1538,11 +1567,11 @@ export default function AgentEditorPage() {
                     className="m1-select"
                     style={{ padding: '6px 8px', fontSize: 12 }}
                     value={testVersionId}
-                    onChange={(e) => setTestVersionId(e.target.value)}
+                    onChange={(e) => { setTestVersionId(e.target.value); setChatMessages([]); setTestError(null) }}
                   >
                     {versions.map((v) => (
                       <option key={v.id} value={v.id}>
-                        Version V{v.versionNumber} {v.active ? '(Active)' : ''}
+                        Version V{v.versionNumber} · {v.provider} / {v.model} {v.active ? '(Active)' : ''}
                       </option>
                     ))}
                   </select>
@@ -1556,6 +1585,11 @@ export default function AgentEditorPage() {
                     <RotateCcw size={12} />
                   </button>
                 </div>
+
+                <p style={{ padding: '8px 16px', margin: 0, fontSize: 12, color: 'var(--muted)' }}>
+                  {versions.length ? 'Aperçu utilise la version enregistrée sélectionnée ci-dessus. Pour tester les changements à gauche, enregistrez une nouvelle version.'
+                    : 'Enregistrez une première version pour tester cet agent.'}
+                </p>
 
                 {/* Overrides form collapsible */}
                 <OverridesForm
@@ -1614,12 +1648,12 @@ export default function AgentEditorPage() {
                     placeholder="Saisissez un message de test..."
                     value={testInput}
                     onChange={(e) => setTestInput(e.target.value)}
-                    disabled={testRunning || isReadOnly}
+                    disabled={testRunning || isReadOnly || !testVersionId}
                   />
                   <button
                     type="submit"
                     className="m1-primary"
-                    disabled={!testInput.trim() || testRunning || isReadOnly}
+                    disabled={!testInput.trim() || testRunning || isReadOnly || !testVersionId}
                     style={{ padding: '8px 12px' }}
                   >
                     <Send size={14} />

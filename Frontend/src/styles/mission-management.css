@@ -1791,6 +1791,22 @@
   margin: 0 0 10px;
 }
 
+.m3-module .execution-primary-answer { min-height: 0; margin-bottom: 20px; border-color: #dcd5fa; padding: 26px; }
+.m3-module .execution-answer-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.m3-module .execution-answer-heading h2 { font-size: 21px; margin: 0; }
+.m3-module .execution-answer-heading > span { font-size: 12px; }
+.m3-module .execution-answer-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; }
+.m3-module .execution-code-note { font-size: 13px; color: #74758c; line-height: 1.6; }
+.m3-module .execution-answer-code { border: 1px solid #e4e2ef; border-radius: 12px; overflow: hidden; margin: 16px 0; }
+.m3-module .execution-answer-code > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; background: #f5f3fc; color: #635b7f; font-size: 13px; }
+.m3-module .execution-answer-code .btn { padding: 7px 12px; min-height: 32px; background: white; }
+.m3-module .execution-answer-code pre { margin: 0; padding: 20px; overflow-x: auto; background: #fcfbff; color: #29253e; line-height: 1.65; font-size: 13px; }
+.m3-module .execution-answer-code code { font-family: Consolas, 'Courier New', monospace; }
+.m3-module .execution-objective-form summary { cursor: pointer; color: #77748d; font-size: 13px; }
+.m3-module .execution-objective-form form { margin-top: 14px; }
+.m3-module .execution-objective-form label { display: block; font-size: 13px; color: #77748d; }
+.m3-module .execution-objective-form textarea { border: 1px solid #e3dfef; border-radius: 10px; padding: 14px; font: inherit; font-size: 14px; line-height: 1.6; color: #29253e; resize: vertical; }
+
 .m3-module .timeline {
   margin-top: 26px;
 }
@@ -2763,6 +2779,20 @@
   min-height: 470px;
   overflow: hidden;
 }
+
+.m3-module .m3-automatic-split.m3-automatic-single {
+  display: flex;
+  min-height: 650px;
+  height: calc(100vh - 245px);
+}
+.m3-module .m3-automatic-single > .m3-studio-chat[hidden] { display: none; }
+.m3-module .m3-automatic-single > .m3-studio-chat,
+.m3-module .m3-automatic-single > .m3-editor-layout { width: 100%; flex: 1; min-width: 0; }
+.m3-module .m3-automatic-single > .m3-studio-chat { border-right: 0; }
+.m3-module .m3-automatic-single .m3-studio-chat-messages,
+.m3-module .m3-automatic-single .m3-studio-chat-input,
+.m3-module .m3-automatic-single .m3-chat-templates { width: min(100%, 1000px); margin-inline: auto; box-sizing: border-box; }
+.m3-module .m3-automatic-single .settings-panel { width: min(420px, 45%); }
 
 .m3-module .m3-studio-chat {
   display: flex;
@@ -4254,3 +4284,24 @@
   z-index: 2;
   margin: 12px 16px;
 }
+
+/* Block-oriented workflow editor, scoped to M3. */
+.m3-module .m3-canvas-add { position: absolute; top: 12px; right: 16px; z-index: 6; }
+.m3-module .m3-block-menu { position: absolute; top: 48px; right: 0; width: 310px; max-height: 65vh; overflow: auto; background: white; border: 1px solid #ded8f2; border-radius: 14px; box-shadow: 0 12px 35px #24203926; padding: 10px; }
+.m3-module .m3-block-menu-close { position: absolute; right: 8px; top: 8px; }
+.m3-module .m3-node-palette button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }
+.m3-module .m3-node-palette button span { display: flex; flex-direction: column; gap: 3px; }
+.m3-module .m3-node-palette button small { font-size: 10px; font-weight: 400; line-height: 1.4; color: #817a92; }
+.m3-module .m3-node-add-next { position: absolute; right: -14px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; border: 2px solid white; color: white; background: #7055e9; z-index: 5; }
+.m3-module .m3-control-node { position: relative; }
+.m3-module .m3-editor-layout:has(.settings-panel) { grid-template-columns: 245px minmax(0, 1fr) 340px; }
+.m3-module .m3-inspector-label textarea { resize: vertical; min-height: 80px; }
+@media (max-width: 1100px) { .m3-module .m3-editor-layout:has(.settings-panel) { grid-template-columns: 190px minmax(0, 1fr) 290px; } }
+
+.m3-module .m3-proposal-summary { display: block; max-height: 45vh; overflow: auto; line-height: 1.6; }
+.m3-module .m3-proposal-summary details { margin: 8px 0; background: white; border: 1px solid #e4def3; border-radius: 8px; padding: 8px; }
+.m3-module .m3-proposal-summary summary { cursor: pointer; font-weight: 600; }
+.m3-module .m3-proposal-summary pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.m3-module .m3-proposal-summary li { margin: 8px 0; }
+.m3-module .m3-proposal-summary li small { display: block; color: #827b94; }
+.m3-module .m3-change-preview:has(.m3-proposal-summary) { flex-direction: column; }

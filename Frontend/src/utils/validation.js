@@ -97,7 +97,7 @@ export function validateWorkflow(
     )
       issues.push({
         nodeId: n.id,
-        message: `Agent manquant pour « ${n.data.label} ».`,
+        message: `« ${n.data.label} » : choisissez un agent actif et une version active dans M1 avant l’exécution.`,
       });
     if (n.type === "agentNode" && !n.data.instruction?.trim())
       issues.push({

@@ -35,6 +35,17 @@ function getDevHeaders() {
 }
 
 function getErrorMessage(status, body) {
+  const providerMessages = {
+    PROVIDER_RATE_LIMITED: 'Le fournisseur limite les appels ou le quota du compte est atteint. Vérifiez son tableau de bord ou choisissez un autre fournisseur.',
+    MODEL_NOT_AVAILABLE: 'Ce modèle n’est pas disponible chez ce fournisseur. Choisissez un modèle accessible à votre compte.',
+    TIMEOUT: 'Le fournisseur n’a pas répondu dans le délai autorisé. Réessayez ou choisissez un autre modèle.',
+    PROVIDER_AUTH_ERROR: 'Le fournisseur refuse l’authentification. Vérifiez sa clé API dans la configuration du backend.',
+    PROVIDER_AUTH_FAILED: 'Le fournisseur refuse sa clé API. Faites vérifier la configuration par l’administrateur.',
+    PROVIDER_QUOTA_EXCEEDED: 'Les crédits du compte fournisseur sont épuisés. Rechargez ce compte ou choisissez un autre fournisseur.',
+    OUTPUT_TRUNCATED: 'Le modèle a atteint la limite de tokens avant de répondre. Augmentez Max tokens dans la configuration.',
+    EMPTY_RESPONSE: 'Le modèle a renvoyé une réponse vide. Réessayez ou choisissez un autre modèle.'
+  }
+  if (providerMessages[body?.errorCode]) return providerMessages[body.errorCode]
   if (body?.message) return body.message
 
   if (body?.errorCode === 'AGENT_QUOTA_EXCEEDED') {
@@ -100,6 +111,9 @@ async function request(url, options = {}) {
 
   if (!response.ok) {
     const errorCode = body?.errorCode || null
+    if (response.status === 403 && text.includes('Invalid CORS request')) {
+      throw new ApiError(403, 'L’adresse du frontend n’est pas autorisée par M1. Redémarrez M1 avec la configuration CORS pour le port 5174.', 'CORS_ORIGIN_DENIED')
+    }
     throw new ApiError(response.status, getErrorMessage(response.status, body), errorCode, body)
   }
 
@@ -140,6 +154,9 @@ async function requestWithHeaders(url, options = {}) {
 
   if (!response.ok) {
     const errorCode = body?.errorCode || null
+    if (response.status === 403 && text.includes('Invalid CORS request')) {
+      throw new ApiError(403, 'L’adresse du frontend n’est pas autorisée par M1. Redémarrez M1 avec la configuration CORS pour le port 5174.', 'CORS_ORIGIN_DENIED')
+    }
     throw new ApiError(response.status, getErrorMessage(response.status, body), errorCode, body)
   }
 
@@ -411,6 +428,10 @@ export async function assistAgent({ description, language = 'fr', provider, mode
   })
 }
 
+export async function converseAgent(payload) {
+  return request('/api/agents/assist/chat', { method: 'POST', body: JSON.stringify(payload) })
+}
+
 export async function getAgentStats(agentId, days = 7) {
   if (USE_MOCK) {
     const mock = await getMock()
@@ -425,6 +446,14 @@ export async function adminListUsers() {
     return mock.adminListUsers()
   }
   return request('/api/admin/users')
+}
+
+export async function adminCheckProvider(provider) {
+  return request(`/api/admin/llm/${encodeURIComponent(provider)}/check`, { method: 'POST' })
+}
+
+export async function adminOutboxStatus() {
+  return request('/api/admin/outbox')
 }
 
 export async function adminSetQuota(ownerId, maxAgents) {

@@ -1,198 +1,91 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CheckCircle2, RefreshCw, XCircle } from 'lucide-react'
-import { getM1Health } from '../../services/agentApi'
+import { Activity, RefreshCw } from 'lucide-react'
+import { adminCheckProvider, adminOutboxStatus, getM1Health, listLlmModels } from '../../services/agentApi'
+import { ErrorBanner } from '../../components/agent-management/ui'
 import '../../components/agent-management/agent-management.css'
+import './admin-agents.css'
 
-const MICROSERVICES = [
-  {
-    id: 'M1',
-    name: 'Agent Management (M1)',
-    description: 'Gestion des agents IA, versionnage immutable, exécution et persistance des configurations.',
-    port: 8081,
-    isM1: true,
-  },
-  {
-    id: 'M2',
-    name: 'MCP & Sécurité (M2)',
-    description: 'Catalogue des outils externes, passerelles MCP et contrôles de sécurité.',
-    port: 8082,
-  },
-  {
-    id: 'M3',
-    name: 'Mission Management (M3)',
-    description: 'Orchestration des missions et des workflows multi-agents.',
-    port: 8083,
-  },
-  {
-    id: 'M4',
-    name: 'Benchmark & Safety (M4)',
-    description: 'Évaluation des modèles, tests de sécurité et benchmarks standardisés.',
-    port: 8084,
-  },
-  {
-    id: 'M5',
-    name: 'Optimization · Optuna (M5)',
-    description: 'Optimisation automatique des hyperparamètres et des prompts systèmes.',
-    port: 8085,
-  },
-  {
-    id: 'M6',
-    name: 'Anomaly Monitoring (M6)',
-    description: 'Surveillance en temps réel et détection proactive des anomalies de comportement.',
-    port: 8086,
-  },
-  {
-    id: 'M7',
-    name: 'Event Logging & Analytics (M7)',
-    description: 'Journalisation durable des événements, métriques d exécution et audit.',
-    port: 8087,
-  },
-]
+const reasons = {
+  PROVIDER_QUOTA_EXCEEDED: 'Crédits épuisés. Recharger le compte fournisseur ou choisir un autre fournisseur.',
+  PROVIDER_RATE_LIMITED: 'Limite de requêtes ou quota fournisseur atteint. Vérifier son tableau de bord.',
+  MODEL_NOT_AVAILABLE: 'Modèle absent ou non autorisé. Vérifier le modèle configuré dans M1.',
+  PROVIDER_AUTH_FAILED: 'Clé API refusée. Vérifier le secret côté serveur.',
+  PROVIDER_NOT_CONFIGURED: 'Clé API ou fournisseur non configuré côté serveur.',
+  TIMEOUT: 'Le fournisseur a dépassé le délai de réponse.',
+  EMPTY_RESPONSE: 'Le fournisseur a répondu sans texte exploitable.',
+  OUTPUT_TRUNCATED: 'Limite de tokens atteinte avant la réponse. Augmenter Max tokens.',
+  PROVIDER_UNAVAILABLE: 'Fournisseur temporairement indisponible ou problème réseau.',
+}
 
 export default function AdminServicesPage() {
-  const [m1Health, setM1Health] = useState({ status: 'CHECKING' })
+  const [health, setHealth] = useState({ status: 'CHECKING' })
+  const [providers, setProviders] = useState([])
+  const [outbox, setOutbox] = useState(null)
   const [loading, setLoading] = useState(true)
-
-  const checkHealth = useCallback(async () => {
+  const [error, setError] = useState(null)
+  const [checks, setChecks] = useState({})
+  const [checking, setChecking] = useState({})
+  const load = useCallback(async () => {
     setLoading(true)
-    try {
-      const res = await getM1Health()
-      setM1Health(res)
-    } catch {
-      setM1Health({ status: 'UNREACHABLE' })
-    } finally {
-      setLoading(false)
-    }
+    const results = await Promise.allSettled([getM1Health(), listLlmModels(), adminOutboxStatus()])
+    setHealth(results[0].status === 'fulfilled' ? results[0].value : { status: 'UNREACHABLE' })
+    if (results[1].status === 'fulfilled') setProviders(results[1].value)
+    if (results[2].status === 'fulfilled') setOutbox(results[2].value)
+    setError(results.find(result => result.status === 'rejected')?.reason || null)
+    setLoading(false)
   }, [])
-
-  useEffect(() => {
-    checkHealth()
-  }, [checkHealth])
-
-  const isMock = import.meta.env.VITE_USE_MOCK === 'true'
-
-  const renderBadge = (service) => {
-    if (service.isM1) {
-      if (loading) {
-        return (
-          <span className="m1-badge" style={{ background: '#f3f4f6', color: '#6b7280' }}>
-            Vérification...
-          </span>
-        )
-      }
-      if (m1Health.status === 'UP') {
-        return (
-          <span
-            className="m1-badge"
-            style={{ background: '#ecfdf5', color: '#059669', border: '1px solid #a7f3d0' }}
-          >
-            <CheckCircle2 size={12} style={{ marginRight: 4 }} />
-            UP {isMock ? '(démo)' : ''}
-          </span>
-        )
-      }
-      if (m1Health.status === 'DOWN') {
-        return (
-          <span
-            className="m1-badge"
-            style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' }}
-          >
-            <XCircle size={12} style={{ marginRight: 4 }} />
-            DOWN
-          </span>
-        )
-      }
-      return (
-        <span
-          className="m1-badge"
-          style={{ background: '#f3f4f6', color: '#6b7280', border: '1px solid #e5e7eb' }}
-        >
-          Injoignable
-        </span>
-      )
-    }
-
-    return (
-      <span
-        className="m1-badge"
-        style={{ background: '#f8fafc', color: '#94a3b8', border: '1px solid #e2e8f0' }}
-      >
-        Non configuré
-      </span>
-    )
+  useEffect(() => { load() }, [load])
+  async function check(provider) {
+    setChecking(previous => ({ ...previous, [provider]: true }))
+    try {
+      const result = await adminCheckProvider(provider)
+      setChecks(previous => ({ ...previous, [provider]: { ...result, checkedAt: new Date().toLocaleTimeString('fr-FR') } }))
+    } catch (failure) {
+      setChecks(previous => ({ ...previous, [provider]: { ok: false, message: failure.message } }))
+    } finally { setChecking(previous => ({ ...previous, [provider]: false })) }
   }
-
-  return (
-    <div>
-      <div className="m1-breadcrumb">
-        Administration <span>/</span> Supervision
-      </div>
-
-      <div className="m1-page-head">
-        <div>
-          <h1>Supervision des services</h1>
-          <p>État et disponibilité des microservices de la plateforme AI Agent Evolution Lab.</p>
-        </div>
-        <button
-          type="button"
-          className="m1-primary"
-          onClick={checkHealth}
-          disabled={loading}
-        >
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          {loading ? 'Vérification...' : 'Actualiser'}
-        </button>
-      </div>
-
-      <div className="m1-table-wrapper" style={{ marginTop: 24 }}>
-        <table className="m1-table">
-          <thead>
-            <tr>
-              <th style={{ width: '80px' }}>Service</th>
-              <th>Nom & Rôle</th>
-              <th>Port cible</th>
-              <th>Statut santé</th>
-              <th style={{ textAlign: 'right' }}>Détails</th>
-            </tr>
-          </thead>
-          <tbody>
-            {MICROSERVICES.map((srv) => (
-              <tr key={srv.id}>
-                <td>
-                  <span className="m1-v-tag">{srv.id}</span>
-                </td>
-                <td>
-                  <strong>{srv.name}</strong>
-                  <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 12 }}>
-                    {srv.description}
-                  </p>
-                </td>
-                <td>
-                  <code style={{ fontSize: 12, background: '#f1f0fb', padding: '2px 6px', borderRadius: 4 }}>
-                    :{srv.port}
-                  </code>
-                </td>
-                <td>{renderBadge(srv)}</td>
-                <td style={{ textAlign: 'right', color: 'var(--muted)', fontSize: 12 }}>
-                  {srv.isM1 ? (
-                    loading ? (
-                      '...'
-                    ) : m1Health.status === 'UP' ? (
-                      <span style={{ color: '#059669' }}>Opérationnel</span>
-                    ) : m1Health.status === 'DOWN' ? (
-                      <span style={{ color: '#dc2626' }}>Actuator DOWN</span>
-                    ) : (
-                      'Port injoignable'
-                    )
-                  ) : (
-                    'En attente du proxy'
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+  return <div className="m1-admin-dashboard m1-ai-settings">
+    <div className="m1-breadcrumb">Administration <span>/</span> Réglages et diagnostic IA</div>
+    <div className="m1-page-head">
+      <div><h1>Réglages et diagnostic IA</h1><p>Vérifiez la connexion de vos fournisseurs de modèles.</p></div>
+      <button className="m1-ghost" onClick={load} disabled={loading}><RefreshCw size={16} /> Actualiser</button>
     </div>
-  )
+    {error && <ErrorBanner error={error} retry={load} />}
+    <div className="m1-ai-overview">
+      <span><Activity size={15} /> Service agents <strong>{loading ? 'Vérification…' : health.status === 'UP' ? 'Opérationnel' : health.status === 'DOWN' ? 'Alerte de santé' : 'Injoignable'}</strong></span>
+      <span>{providers.filter(provider => provider.available).length} / {providers.length} fournisseurs configurés</span>
+    </div>
+    <section className="m1-admin-panel">
+      <h2>Fournisseurs IA</h2>
+      <p className="m1-ai-hint">Les tests effectuent un appel réel au modèle et peuvent consommer des crédits.</p>
+      <div className="m1-ai-provider-list">
+        {providers.map(provider => {
+          const id = provider.id || provider.provider
+          const result = checks[id]
+          const model = provider.models?.find(item => item.recommended) || provider.models?.[0]
+          return <article className="m1-ai-provider" key={id}>
+            <div className="m1-ai-provider-name"><h3>{provider.label}</h3><span>{model?.id || 'Aucun modèle'}</span></div>
+            <div className="m1-ai-provider-status" role="status">
+              <span className={`m1-admin-pill ${result ? result.ok ? 'success' : 'failure' : ''}`}>
+                {checking[id] ? 'Test en cours…' : result ? result.ok ? 'Connecté' : 'À vérifier' : provider.available ? 'Non testé' : 'Non configuré'}
+              </span>
+              {result?.ok && <small>{result.latencyMs} ms</small>}
+            </div>
+            <button className="m1-ghost" disabled={checking[id] || !provider.available} onClick={() => check(id)}>
+              {checking[id] ? 'Test…' : 'Tester'}<span className="m1-ai-sr-only"> {provider.label}</span>
+            </button>
+            {result && !result.ok && <p className="m1-ai-result" role="status">{result.message || reasons[result.errorCode] || `Échec : ${result.errorCode || 'cause inconnue'}`}</p>}
+            {!provider.available && provider.reason && <p className="m1-ai-result">{provider.reason}</p>}
+            {result?.checkedAt && <small className="m1-ai-last-check">Dernier test à {result.checkedAt}</small>}
+          </article>
+        })}
+      </div>
+    </section>
+    {outbox && <details className="m1-ai-technical">
+      <summary>Événements et détails techniques{outbox.failed > 0 && <span>{outbox.failed} en échec</span>}</summary>
+      <div><strong>Transmission RabbitMQ</strong><p>{outbox.pending} en attente · {outbox.sent} envoyés · {outbox.failed} en échec.</p>
+        {outbox.failed > 0 && <p>Vérifiez le démarrage et la configuration de RabbitMQ. Ces échecs déclenchent l’alerte de santé du service.</p>}</div>
+    </details>}
+    <p className="m1-admin-note">Les clés API restent sur le serveur. « Non testé » ne garantit pas l’accès au modèle.</p>
+  </div>
 }

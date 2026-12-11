@@ -11,9 +11,9 @@ import SupervisionMissions from './pages/mission-management/admin/SupervisionMis
 import ParametresOrchestration from './pages/mission-management/admin/ParametresOrchestration'
 import AutorisationsM3 from './pages/mission-management/admin/AutorisationsM3'
 import InspectionMission from './pages/mission-management/admin/InspectionMission'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
-import { AuthProvider, RequireRole } from './components/common/AuthContext'
+import { AuthProvider, RequireRole, useAuth } from './components/common/AuthContext'
 import HomePage from './pages/HomePage'
 import DashboardPage from './pages/anomaly-monitoring/DashboardPage'
 import ChecksPage from './pages/anomaly-monitoring/ChecksPage'
@@ -29,6 +29,14 @@ import AdminServicesPage from './pages/agent-management/AdminServicesPage'
 import LlmModelsPage from './pages/agent-management/LlmModelsPage'
 import AdminUsersPage from './pages/agent-management/AdminUsersPage'
 import AdminAuditPage from './pages/agent-management/AdminAuditPage'
+import AdminAgentsPage from './pages/agent-management/AdminAgentsPage'
+import AdminExecutionsPage from './pages/agent-management/AdminExecutionsPage'
+
+function UserAgentArea({ children, adminPath }) {
+  const { isAdmin } = useAuth()
+  const { id } = useParams()
+  return isAdmin ? <Navigate to={adminPath || `/admin/agents/${id}`} replace /> : children
+}
 
 export default function App() {
   return (
@@ -47,14 +55,17 @@ export default function App() {
             <Route path="/monitoring/models" element={<ModelsPage />} />
 
             {/* Agent Management M1 */}
-            <Route path="/agents" element={<AgentsListPage />} />
-            <Route path="/agents/new" element={<NewAgentPage />} />
-            <Route path="/agents/:id" element={<AgentEditorPage />} />
-            <Route path="/agent-models" element={<LlmModelsPage />} />
-            <Route path="/agent-tests" element={<AgentTestsPage />} />
-            <Route path="/agent-history" element={<AgentHistoryPage />} />
+            <Route path="/agents" element={<UserAgentArea adminPath="/admin/agents"><AgentsListPage /></UserAgentArea>} />
+            <Route path="/agents/new" element={<UserAgentArea adminPath="/admin/agents"><NewAgentPage /></UserAgentArea>} />
+            <Route path="/agents/:id" element={<UserAgentArea><AgentEditorPage /></UserAgentArea>} />
+            <Route path="/agent-models" element={<UserAgentArea adminPath="/admin/services"><LlmModelsPage /></UserAgentArea>} />
+            <Route path="/agent-tests" element={<UserAgentArea adminPath="/admin/agent-executions"><AgentTestsPage /></UserAgentArea>} />
+            <Route path="/agent-history" element={<UserAgentArea adminPath="/admin/agent-executions"><AgentHistoryPage /></UserAgentArea>} />
 
             {/* Administration (Admin only) */}
+            <Route path="/admin/agents" element={<RequireRole role="ADMIN"><AdminAgentsPage /></RequireRole>} />
+            <Route path="/admin/agents/:id" element={<RequireRole role="ADMIN"><AdminAgentsPage /></RequireRole>} />
+            <Route path="/admin/agent-executions" element={<RequireRole role="ADMIN"><AdminExecutionsPage /></RequireRole>} />
             <Route
               path="/admin/services"
               element={

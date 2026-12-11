@@ -3,19 +3,15 @@ import {
   BarChart2,
   Bot,
   ChevronDown,
-  ClipboardList,
   Compass,
-  Cpu,
   Grid2X2,
   HelpCircle,
   Home,
   Lock,
   LogOut,
   Menu,
-  Server,
   Sparkles,
   UserCheck,
-  Users,
   X,
 } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
@@ -34,7 +30,8 @@ export default function MainLayout() {
     location.pathname.startsWith('/agents') ||
     location.pathname.startsWith('/agent-models') ||
     location.pathname.startsWith('/agent-tests') ||
-    location.pathname.startsWith('/agent-history')
+    location.pathname.startsWith('/agent-history') ||
+    /^\/admin\/(agents|agent-executions|services|users|audit)(\/|$)/.test(location.pathname)
 
   const isMissionRoute = /^\/(missions|studio|executions|history)(\/|$)/.test(location.pathname) || /^\/admin(?:$|\/(missions|executions|settings|access)(?:\/|$))/.test(location.pathname)
   const isMonitoringRoute = location.pathname.startsWith('/monitoring')
@@ -55,6 +52,9 @@ export default function MainLayout() {
     : [['/missions/overview', 'Accueil'], ['/missions', 'Mes missions'], ['/studio', 'Mission Studio'], ['/executions', 'Exécutions'], ['/history', 'Historique']]
 
   const isMock = import.meta.env.VITE_USE_MOCK === 'true'
+  const agentLinks = isAdmin
+    ? [['/admin/services', 'Réglages et diagnostic IA'], ['/admin/agents', 'Supervision des agents'], ['/admin/agent-executions', 'Exécutions et erreurs'], ['/admin/users', 'Utilisateurs et quotas'], ['/admin/audit', 'Journal d’audit']]
+    : [['/agents', 'Mes agents'], ['/agents/new', 'Nouvel agent'], ['/agent-models', 'Modèles LLM'], ['/agent-tests', 'Tests'], ['/agent-history', 'Historique']]
 
   return (
     <div className="m6-root">
@@ -113,7 +113,7 @@ export default function MainLayout() {
                 aria-expanded={agentsExpanded}
               >
                 <Bot size={18} />
-                <span>Agents</span>
+                    <span>{isAdmin ? 'Administration des agents' : 'Agents'}</span>
                 <ChevronDown
                   size={14}
                   className={`m6-chevron ${agentsExpanded ? 'expanded' : ''}`}
@@ -122,42 +122,12 @@ export default function MainLayout() {
 
               {agentsExpanded && (
                 <div className="m6-sub-nav">
-                  <NavLink
-                    to="/agents"
-                    end
-                    onClick={() => setMobileOpen(false)}
-                    className={({ isActive }) => (isActive ? 'active' : '')}
-                  >
-                    <span>Mes agents</span>
-                  </NavLink>
-                  <NavLink
-                    to="/agents/new"
-                    onClick={() => setMobileOpen(false)}
-                    className={({ isActive }) => (isActive ? 'active' : '')}
-                  >
-                    <span>Nouvel agent</span>
-                  </NavLink>
-                  <NavLink
-                    to="/agent-models"
-                    onClick={() => setMobileOpen(false)}
-                    className={({ isActive }) => (isActive ? 'active' : '')}
-                  >
-                    <span>Modèles LLM</span>
-                  </NavLink>
-                  <NavLink
-                    to="/agent-tests"
-                    onClick={() => setMobileOpen(false)}
-                    className={({ isActive }) => (isActive ? 'active' : '')}
-                  >
-                    <span>Tests</span>
-                  </NavLink>
-                  <NavLink
-                    to="/agent-history"
-                    onClick={() => setMobileOpen(false)}
-                    className={({ isActive }) => (isActive ? 'active' : '')}
-                  >
-                    <span>Historique</span>
-                  </NavLink>
+                  {agentLinks.map(([path, label]) => (
+                    <NavLink key={path} to={path} end onClick={() => setMobileOpen(false)}
+                      className={({ isActive }) => isActive ? 'active' : ''}>
+                      <span>{label}</span>
+                    </NavLink>
+                  ))}
 
                   {!isAdmin && limits?.maxAgents && (
                     <div className="m6-quota-widget" title={`Quota: ${usage?.agents ?? 0} sur ${limits.maxAgents} agents utilisés`}>
@@ -286,42 +256,6 @@ export default function MainLayout() {
             </div>
           </nav>
 
-          {/* Administration section - ADMIN ONLY */}
-          {isAdmin && (
-            <>
-              <div className="m6-side-label" style={{ marginTop: 24 }}>
-                ADMINISTRATION
-              </div>
-              <nav className="m6-nav">
-                <NavLink
-                  to="/admin/services"
-                  onClick={() => setMobileOpen(false)}
-                  className={({ isActive }) => (isActive ? 'active' : '')}
-                >
-                  <Server size={18} />
-                  <span>Supervision des services</span>
-                </NavLink>
-
-                <NavLink
-                  to="/admin/users"
-                  onClick={() => setMobileOpen(false)}
-                  className={({ isActive }) => (isActive ? 'active' : '')}
-                >
-                  <Users size={18} />
-                  <span>Utilisateurs & quotas</span>
-                </NavLink>
-
-                <NavLink
-                  to="/admin/audit"
-                  onClick={() => setMobileOpen(false)}
-                  className={({ isActive }) => (isActive ? 'active' : '')}
-                >
-                  <ClipboardList size={18} />
-                  <span>Journal d'audit</span>
-                </NavLink>
-              </nav>
-            </>
-          )}
         </div>
 
         {/* Sidebar Footer */}
