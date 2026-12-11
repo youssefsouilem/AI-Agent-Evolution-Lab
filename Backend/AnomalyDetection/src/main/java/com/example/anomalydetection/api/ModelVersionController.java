@@ -22,6 +22,7 @@ public class ModelVersionController {
     @GetMapping public List<ModelVersionResponse> all() { return service.findAll().stream().map(ModelVersionResponse::from).toList(); }
     @GetMapping("/{id}") public ModelVersionResponse one(@PathVariable Long id) { return ModelVersionResponse.from(service.findById(id)); }
     @GetMapping("/active") public List<ModelVersionResponse> active() { return service.active().stream().map(ModelVersionResponse::from).toList(); }
+    @PostMapping("/sync") public ModelVersionResponse syncFromEngine() { return ModelVersionResponse.from(service.syncFromEngine()); }
     @PostMapping @ResponseStatus(HttpStatus.CREATED) public ModelVersionResponse create(@RequestBody ModelVersionRequest request) { return ModelVersionResponse.from(service.create(request)); }
     @PutMapping("/{id}") public ModelVersionResponse update(@PathVariable Long id, @RequestBody ModelVersionRequest request) { return ModelVersionResponse.from(service.update(id, request)); }
     @PostMapping("/{id}/activate") public ModelVersionResponse activate(@PathVariable Long id) { return ModelVersionResponse.from(service.activate(id)); }
