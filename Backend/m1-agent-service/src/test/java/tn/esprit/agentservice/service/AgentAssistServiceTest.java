@@ -128,6 +128,40 @@ class AgentAssistServiceTest {
                 () -> service.propose(new AgentAssistRequest("Encore", "fr", null, null), user));
     }
 
+    private tn.esprit.agentservice.dto.AgentConversationRequest conversation(String message) {
+        return new tn.esprit.agentservice.dto.AgentConversationRequest(message,"openai","gpt-4o-mini",
+            new tn.esprit.agentservice.dto.AgentConversationRequest.Draft("Carbone","Évaluer les émissions","Tu analyses le carbone.",
+                new tn.esprit.agentservice.dto.ConfigurationDto(0.4,2048,"concise",3,60,List.of())),
+            List.of(new tn.esprit.agentservice.dto.AgentConversationRequest.Turn("user","Conserve le rôle carbone")));
+    }
+    @Test void greetingDoesNotInventConfigurationOrCallModel() {
+        var router=mock(ProviderRouter.class);
+        var response=service(router,10).converse(conversation("bonjour"),new CurrentUser("u",false));
+        assertEquals(null,response.proposal());assertTrue(response.reply().contains("Carbone"));
+        org.mockito.Mockito.verifyNoInteractions(router);
+    }
+    @Test void clarificationHasNoConfigurationAndReceivesDraftAndHistory() {
+        var router=mock(ProviderRouter.class);
+        when(router.call(any())).thenReturn(new LlmResult("{\"reply\":\"Quel changement souhaitez-vous ?\",\"changes\":null}",1,1,2));
+        var response=service(router,10).converse(conversation("Aide-moi"),new CurrentUser("u",false));
+        assertEquals(null,response.proposal());
+        var capture=org.mockito.ArgumentCaptor.forClass(LlmRequest.class);verify(router).call(capture.capture());
+        assertTrue(capture.getValue().userMessage().contains("Tu analyses le carbone."));
+        assertTrue(capture.getValue().userMessage().contains("Conserve le rôle carbone"));
+    }
+    @Test void partialChangesKeepNameRoleAndParameters() {
+        var router=mock(ProviderRouter.class);
+        when(router.call(any())).thenReturn(new LlmResult("{\"reply\":\"Je propose des réponses courtes.\",\"changes\":{\"systemPrompt\":\"Tu analyses le carbone. Réponds brièvement.\"}}",1,1,2));
+        var response=service(router,10).converse(conversation("Réponds plus brièvement"),new CurrentUser("u",false));
+        assertEquals("Carbone",response.proposal().name());assertEquals("Évaluer les émissions",response.proposal().description());
+        assertEquals(2048,response.proposal().maxTokens());assertTrue(response.proposal().systemPrompt().contains("carbone"));
+    }
+    @Test void conversationCannotInventToolsOrChangeProvider() {
+        var router=mock(ProviderRouter.class);
+        when(router.call(any())).thenReturn(new LlmResult("{\"reply\":\"Outil ajouté\",\"changes\":{\"allowedToolIds\":[99]}}",1,1,2));
+        assertThrows(AssistInvalidOutputException.class,()->service(router,10).converse(conversation("Ajoute un outil"),new CurrentUser("u",false)));
+    }
+
     private AgentAssistService service(ProviderRouter router, int maxPerHour) {
         LlmCatalogProperties properties = new LlmCatalogProperties();
         LlmCatalogProperties.Provider provider = new LlmCatalogProperties.Provider();

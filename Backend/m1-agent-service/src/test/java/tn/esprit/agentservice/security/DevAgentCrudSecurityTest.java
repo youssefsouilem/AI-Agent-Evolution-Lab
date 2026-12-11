@@ -129,4 +129,20 @@ class DevAgentCrudSecurityTest {
                 .andExpect(jsonPath("$.components.schemas.ErrorResponse.properties.errorCode.enum",
                         org.hamcrest.Matchers.hasItems("ACCESS_DENIED", "UNAUTHENTICATED")));
     }
+    @Test
+    void assistantAcceptsFrontend5174AndStillValidatesDescription() throws Exception {
+        mockMvc.perform(options("/api/agents/assist")
+                        .header("Origin", "http://localhost:5174")
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "content-type,x-dev-role,x-dev-user"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5174"));
+        mockMvc.perform(post("/api/agents/assist")
+                        .header("Origin", "http://localhost:5174")
+                        .header("X-Dev-User", "dev-user").header("X-Dev-Role", "USER")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5174"));
+    }
+
 }

@@ -66,6 +66,19 @@ class AgentAssistApiTest {
         FAILURE.set(null);
     }
 
+    @Test void builderGreetingHasNoProposalAndDoesNotSaveAnything() throws Exception {
+        String owner="greeting-"+UUID.randomUUID();long count=agents.countByOwnerId(owner);
+        mockMvc.perform(post("/api/agents/assist/chat").header("X-Dev-User",owner).header("X-Dev-Role","USER")
+            .contentType(MediaType.APPLICATION_JSON).content("""
+            {"message":"bonjour","provider":"openai","model":"gpt-4o-mini","history":[],
+             "draft":{"name":"Carbone","description":"Analyse carbone","systemPrompt":"Tu analyses le carbone.",
+              "configuration":{"temperature":0.4,"maxTokens":2048,"style":"concise","maxTurns":3,"timeoutSeconds":60,"allowedToolIds":[]}}}
+            """))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.reply").isString())
+            .andExpect(jsonPath("$.proposal").doesNotExist());
+        assertEquals(count,agents.countByOwnerId(owner));assertEquals(null,LAST_USER_MESSAGE.get());
+    }
+
     @Test
     void validProposalIgnoresToolsAndDoesNotSaveAnExecution() throws Exception {
         String owner = "assist-" + UUID.randomUUID();

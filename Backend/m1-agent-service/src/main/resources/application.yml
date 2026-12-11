@@ -125,6 +125,9 @@ m1:
         models:
           - id: gemini-3.6-flash
             label: Gemini 3.6 Flash
+            recommended: false
+          - id: gemini-3.1-flash-lite
+            label: Gemini 3.1 Flash Lite
             recommended: true
       - id: groq
         label: Groq
@@ -133,8 +136,8 @@ m1:
         base-url: https://api.groq.com/openai/v1
         supports-tools: true
         models:
-          - id: llama-3.3-70b-versatile
-            label: Llama 3.3 70B Versatile
+          - id: openai/gpt-oss-20b
+            label: GPT OSS 20B (Groq)
             recommended: true
       - id: openrouter
         label: OpenRouter

@@ -66,7 +66,7 @@ public class LlmProviderCheckService {
                 }
             } else {
                 LlmResult result = router.call(new LlmRequest(providerId, recommended.model(),
-                        "Réponds par OK.", "Réponds par OK.", new LlmSettings(0, 16, 5), List.of()));
+                        "Réponds par OK.", "Réponds par OK.", new LlmSettings(0, 512, 30), List.of()));
                 ok = result != null && result.text() != null && !result.text().isBlank();
                 if (!ok) {
                     errorCode = "EMPTY_RESPONSE";

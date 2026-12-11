@@ -67,6 +67,9 @@ public class OpenAiCompatibleLlmGateway implements LlmGateway {
             payload.put("messages", messages);
             payload.put("temperature", request.settings().temperature());
             payload.put("max_tokens", request.settings().maxTokens());
+            if ("gemini".equals(providerId) || "groq".equals(providerId) && request.model().startsWith("openai/gpt-oss")) {
+                payload.put("reasoning_effort", "low");
+            }
             if (!callbacks.isEmpty()) {
                 payload.put("tools", callbacks.values().stream().map(callback -> {
                     var definition = callback.getToolDefinition();
@@ -99,7 +102,10 @@ public class OpenAiCompatibleLlmGateway implements LlmGateway {
                         if (status == 404 || status == 400 && namesModel(providerBody, request.model())) {
                             throw new ModelNotAvailableException(request.model());
                         }
-                        throw new ProviderHttpException(status);
+                        boolean quota = status == 402 || status == 429 &&
+                            (providerBody.contains("insufficient_quota") || providerBody.contains("no credits")
+                                || providerBody.contains("credits remaining") || providerBody.contains("credit balance"));
+                        throw new ProviderHttpException(status,quota ? "PROVIDER_QUOTA_EXCEEDED" : null);
                     })
                     .body(String.class);
             JsonNode response;
@@ -130,6 +136,10 @@ public class OpenAiCompatibleLlmGateway implements LlmGateway {
             }
             String text = message == null || message.path("content").isNull()
                     ? null : message.path("content").asText(null);
+            if (text == null || text.isBlank()) {
+                boolean truncated=response!=null && "length".equals(response.path("choices").path(0).path("finish_reason").asText());
+                throw new ProviderHttpException(502,truncated ? "OUTPUT_TRUNCATED" : "EMPTY_RESPONSE");
+            }
             JsonNode usage = response == null ? null : response.path("usage");
             return new LlmResult(text, nullableInteger(usage, "prompt_tokens"),
                     nullableInteger(usage, "completion_tokens"), nullableInteger(usage, "total_tokens"));
@@ -149,11 +159,17 @@ public class OpenAiCompatibleLlmGateway implements LlmGateway {
 
     public static final class ProviderHttpException extends RuntimeException {
         private final int statusCode;
+        private final String errorCode;
 
         public ProviderHttpException(int statusCode) {
+            this(statusCode,null);
+        }
+        public ProviderHttpException(int statusCode,String errorCode) {
             super("Le fournisseur du modèle a retourné une erreur HTTP.");
             this.statusCode = statusCode;
+            this.errorCode = errorCode;
         }
+        public String errorCode() {return errorCode;}
 
         public int statusCode() {
             return statusCode;
