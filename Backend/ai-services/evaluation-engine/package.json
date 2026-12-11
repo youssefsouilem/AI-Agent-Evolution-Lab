@@ -1,0 +1,8 @@
+{
+  "name": "evaluation-engine-promptfoo",
+  "private": true,
+  "description": "Promptfoo : tests de sécurité des agents (utilisé par le service Python)",
+  "dependencies": {
+    "promptfoo": "^0.126.0"
+  }
+}
