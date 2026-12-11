@@ -31,6 +31,18 @@ import org.springframework.test.web.servlet.MockMvc;
 )
 @AutoConfigureMockMvc
 class SecurityApiTest {
+  @Test
+  void actuatorDiagnosticsRequireAdmin() throws Exception {
+    mvc.perform(get("/actuator/info")).andExpect(status().isUnauthorized());
+    token("actuator-user", "user", "user");
+    mvc.perform(get("/actuator/metrics").header("Authorization", "Bearer actuator-user"))
+      .andExpect(status().isForbidden());
+    token("actuator-admin", "admin", "admin");
+    mvc.perform(get("/actuator/info").header("Authorization", "Bearer actuator-admin"))
+      .andExpect(status().isOk());
+    mvc.perform(get("/actuator/loggers").header("Authorization", "Bearer actuator-admin"))
+      .andExpect(status().isOk());
+  }
 
   @Autowired
   MockMvc mvc;
@@ -94,7 +106,7 @@ class SecurityApiTest {
           .contentType(MediaType.APPLICATION_JSON)
           .content(
             """
-            {"name":"Mission privée","objective":"Test","selectionMode":"MANUAL","maxAttempts":2,"ownerId":"bob"}
+            {"name":"Mission privée","objective":"Exécuter un test","selectionMode":"MANUAL","maxAttempts":2,"ownerId":"bob"}
             """
           )
       )

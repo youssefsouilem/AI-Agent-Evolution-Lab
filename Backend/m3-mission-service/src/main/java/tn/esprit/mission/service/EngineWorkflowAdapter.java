@@ -177,7 +177,7 @@ public class EngineWorkflowAdapter {
                   : "control",
               step.getAgentId(),
               step.getAgentVersionId(),
-              step.getInstruction(),
+              stageInstruction(step, steps, edges),
               step.getInputMapping(),
               step.getExpectedOutput(),
               step.getMaxRetries() == null
@@ -195,7 +195,7 @@ public class EngineWorkflowAdapter {
               "agent",
               step.getAgentId(),
               step.getAgentVersionId(),
-              step.getInstruction(),
+              stageInstruction(step, steps, edges),
               step.getInputMapping(),
               step.getExpectedOutput(),
               step.getMaxRetries() == null
@@ -235,12 +235,37 @@ public class EngineWorkflowAdapter {
     return new EngineRequest(
       mission.getId(),
       executionId.toString(),
-      mission.getObjective(),
+      missionInstruction(mission, steps),
       settings.maxDuration(),
       settings.maxStepDuration(),
       Math.min(32, settings.maxConcurrent()),
       stages
     );
+  }
+
+  private String missionInstruction(Mission mission, List<MissionStep> steps) {
+    var text = new StringBuilder(Objects.toString(mission.getObjective(), ""));
+    steps.stream().filter(step -> step.getNodeType() == NodeType.START)
+      .sorted(Comparator.comparing(MissionStep::getStepOrder)).forEach(step -> {
+        if (step.getInstruction() != null && !step.getInstruction().isBlank())
+          text.append("\nConsigne initiale : ").append(step.getInstruction());
+        if (step.getInputMapping() != null && !step.getInputMapping().isBlank())
+          text.append("\nDonnées initiales : ").append(step.getInputMapping());
+      });
+    return text.toString();
+  }
+
+  private String stageInstruction(MissionStep step, List<MissionStep> steps, List<WorkflowEdge> edges) {
+    if (step.getNodeType() != NodeType.AGENT) return step.getInstruction();
+    var text = new StringBuilder(Objects.toString(step.getInstruction(), ""));
+    edges.stream().filter(edge -> !edge.isCorrection() && edge.getSourceStepId().equals(step.getId()))
+      .map(edge -> steps.stream().filter(target -> target.getId().equals(edge.getTargetStepId())).findFirst().orElse(null))
+      .filter(target -> target != null && target.getNodeType() == NodeType.END)
+      .forEach(target -> {
+        if (target.getExpectedOutput() != null && !target.getExpectedOutput().isBlank())
+          text.append("\nFormat de sortie demandé : ").append(target.getExpectedOutput());
+      });
+    return text.toString();
   }
 
   private String branch(String label) {

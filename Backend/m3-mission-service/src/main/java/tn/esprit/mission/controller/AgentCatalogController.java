@@ -2,9 +2,10 @@ package tn.esprit.mission.controller;
 
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import tn.esprit.mission.dto.AgentResponse;
+import tn.esprit.mission.dto.AgentDTO;
 import tn.esprit.mission.service.AgentCatalogService;
 
 @RestController
@@ -18,7 +19,11 @@ public class AgentCatalogController {
     }
 
     @GetMapping
-    public List<AgentResponse> getAgents() {
+    public List<AgentDTO> getAgents() {
         return service.getAgents();
+    }
+    @GetMapping("/{id}")
+    public AgentDTO getAgentById(@PathVariable Long id) {
+        return service.getAgentById(id);
     }
 }

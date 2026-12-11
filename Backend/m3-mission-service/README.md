@@ -124,3 +124,62 @@ Pour observer les services : `docker compose ps`, puis `docker compose logs -f m
 Eureka et Config Client restent désactivés par défaut dans Compose. Les activer dans `.env` lorsque les serveurs communs sont prêts. Les appels réels M1/M6, le login M2 et les bindings M7 doivent être testés avec leurs responsables.
 
 Vérification du présent changement : validation statique du YAML, des variables requises locales et de l'existence des Dockerfile/chemins de construction. Docker n'étant pas installé dans l'environnement utilisé, aucune construction ni exécution des conteneurs n'est certifiée par cette validation statique.
+
+## Moteur IA regroupe dans M3
+
+Le moteur Python est dans `ai-engine/`. Spring Boot reste dans `src/` avec `pom.xml`.
+Les deux applications conservent leurs dependances et leur demarrage separes.
+
+Depuis ce dossier, pour demarrer Python avec M1 :
+
+```powershell
+cd ai-engine
+.\Start-M1Integration.ps1
+```
+
+Installation et tests : [ai-engine/README.md](ai-engine/README.md).
+Ports : Spring Boot 8083, Python 8093. Le Dockerfile Java exclut ai-engine du contexte ; Compose utilise directement son propre Dockerfile.
+
+## Style REST aligne sur le backend de cours
+MissionController utilise findAll/findById, Operation et ApiResponse pour documenter les codes possibles. La creation et la duplication renvoient 201 avec Location ; DELETE renvoie 204 ou 409 si un historique existe. ApiExceptionHandler renvoie ProblemDetail (application/problem+json), errors pour la validation, et conserve message comme extension pour le frontend existant. Le format pagine et les routes M3 sont conserves.
+
+
+
+## Eureka et Gateway locaux regroupes dans M3
+
+```text
+infrastructure/
+  eureka-server/  # annuaire, port 8761
+  api-gateway/    # routage, port 8085
+```
+
+Ce sont deux projets Maven independants : ouvrir leur pom.xml dans IntelliJ.
+Ordre : MySQL, EurekaApplication, moteur Python, MissionApplication (profils m1,eureka), GatewayApplication.
+Le port 8080 est utilise par Oracle sur ce PC ; la Gateway utilise 8085 par defaut.
+
+Avec Maven disponible, dans chaque sous-projet : `mvn spring-boot:run`.
+Avec les JAR construits :
+
+```powershell
+# Terminal dans infrastructure/eureka-server
+java -jar target/eureka-server-0.0.1-SNAPSHOT.jar
+# Autre terminal dans le dossier M3
+java -jar target/m3-mission-service-0.0.1-SNAPSHOT.jar --spring.profiles.active=m1,eureka
+# Autre terminal dans infrastructure/api-gateway
+java -jar target/m3-api-gateway-0.0.1-SNAPSHOT.jar
+```
+
+Verification : http://localhost:8761 doit afficher M3-MISSION-SERVICE et M3-API-GATEWAY.
+GET http://localhost:8085/m3/api/missions doit atteindre la meme API que http://localhost:8083/api/missions.
+Les chemins, parametres, corps et tokens sont transmis ; la securite metier reste dans M3.
+La Gateway n'ajoute aucune cle ni aucun role administrateur. Ses endpoints health/info sont locaux.
+Pour changer le port, definir GATEWAY_PORT ; pour un autre registre, EUREKA_SERVER_URL.
+Pour un essai statique explicite sans decouverte : M3_GATEWAY_URI=http://localhost:8083.
+Attendre la propagation Eureka si une premiere requete recoit 503.
+
+Cette version route seulement M3 ; M1/M6, CORS frontend, Swagger unifie et strategies multi-instances ne sont pas ajoutes.
+Aucun changement du frontend ni des clients Feign M1. Un seul Eureka doit ecouter sur 8761.
+Les sous-projets infrastructure sont exclus du contexte Docker Java M3 et ont leurs propres Dockerfile.
+
+
+Alignement de la structure OpenFeign sur le workshop : `client/AgentClient.java` declare `findAll()` et `findById(Long id)` sans parametre de token. `AgentCatalogService` injecte ce client avec `@Autowired` sur le champ. `AgentDTO` est une classe avec constructeur vide, constructeur complet et getters/setters. `AgentCatalogController` expose la liste et le detail sous `/api/missions/agent-catalog`. Les versions restent disponibles pour les workflows. L'ancien adaptateur `M1AgentClient` a ete retire. Le token de service est ajoute par `AgentClientConfiguration`, uniquement sur ce client, sans modifier le provisionnement JWT. Les routes et les noms de champs JSON existants restent stables.

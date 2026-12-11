@@ -38,10 +38,10 @@ public class WorkflowGenerationService {
         var allowed = new HashSet<String>();
         var publicCatalogue = new ArrayList<Map<String, Object>>();
         for (var agent : agents) {
-            if (!"ACTIVE".equals(agent.status()) || agent.versions() == null) continue;
-            var versions = agent.versions().stream().filter(version -> Boolean.TRUE.equals(version.active())).map(version -> version.id().toString()).toList();
-            versions.forEach(version -> allowed.add(agent.id() + ":" + version));
-            if (!versions.isEmpty()) publicCatalogue.add(Map.of("id", agent.id().toString(), "name", agent.name(), "versions", versions));
+            if (!"ACTIVE".equals(agent.getStatus()) || agent.getVersions() == null) continue;
+            var versions = agent.getVersions().stream().filter(version -> Boolean.TRUE.equals(version.active())).map(version -> version.id().toString()).toList();
+            versions.forEach(version -> allowed.add(agent.getId() + ":" + version));
+            if (!versions.isEmpty()) publicCatalogue.add(Map.of("id", agent.getId().toString(), "name", agent.getName(), "versions", versions));
         }
         if (!allowed.contains(routerId + ":" + routerVersion)) throw new IllegalArgumentException("AI Router absent du catalogue actif M1.");
         var limits = settings.get();

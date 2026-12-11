@@ -42,6 +42,16 @@ public class WorkflowService {
     }
 
     @Transactional
+    public WorkflowResponse replace(Long id, WorkflowRequest request, String objective) {
+        MissionService.requireObjective(objective);
+        var response=replace(id,request);
+        var mission=missionService.getForUpdate(id);
+        mission.setObjective(objective);
+        mission.setWorkflowObjective(objective);
+        return response;
+    }
+
+    @Transactional
     public WorkflowResponse replace(Long id, WorkflowRequest request) {
         missionService.getForUpdate(id);
         if (
@@ -121,6 +131,7 @@ public class WorkflowService {
             edge.setCorrection(req.correction());
             edges.save(edge);
         }
+        missionService.getForUpdate(id).setWorkflowObjective(missionService.get(id).getObjective());
         return get(id);
     }
 }

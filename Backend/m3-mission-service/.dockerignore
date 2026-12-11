@@ -2,3 +2,5 @@ target
 .git
 application-local.properties
 .env
+ai-engine/
+infrastructure/

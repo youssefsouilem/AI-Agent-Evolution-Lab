@@ -21,6 +21,7 @@ public record StepRequest(
     Double conditionSampleValue,
     @Size(max = 255) String agentRole
 ) {
+    @com.fasterxml.jackson.annotation.JsonIgnore
     @AssertTrue(
         message = "Les coordonnées et valeurs de condition doivent être des nombres finis"
     )

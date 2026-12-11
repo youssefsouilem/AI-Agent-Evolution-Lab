@@ -18,6 +18,12 @@ public class Mission {
     @Column(nullable = false, length = 4000)
     private String objective;
 
+    @Column(length = 4000)
+    private String workflowObjective;
+
+    public String getWorkflowObjective() { return workflowObjective; }
+    public void setWorkflowObjective(String objective) { this.workflowObjective = objective; }
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private SelectionMode selectionMode;

@@ -13,7 +13,9 @@ class AgentCatalogTest {
 
     @Test
     void returnsActualResourceWithVersionsAndConfiguration() throws Exception {
-        var service = new AgentCatalogService(new ObjectMapper(), null, false);
+        var service = new AgentCatalogService();
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "objectMapper", new ObjectMapper());
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "m1Enabled", false);
         var mvc = MockMvcBuilders.standaloneSetup(new AgentCatalogController(service)).build();
 
         mvc.perform(get("/api/missions/agent-catalog"))
@@ -22,5 +24,9 @@ class AgentCatalogTest {
             .andExpect(jsonPath("$[0].id").value(1))
             .andExpect(jsonPath("$[0].versions[0].id").value(11))
             .andExpect(jsonPath("$[0].versions[0].configuration.timeoutSeconds").value(30));
+        mvc.perform(get("/api/missions/agent-catalog/1"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(1))
+            .andExpect(jsonPath("$.versions[0].id").value(11));
     }
 }

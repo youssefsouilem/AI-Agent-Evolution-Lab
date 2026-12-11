@@ -28,7 +28,8 @@ class MissionApiIntegrationTest {
             .put("objective", "Objectif intégration").put("selectionMode", "MANUAL")
             .put("maxAttempts", 3).put("ownerId", "test");
         return mapper.readTree(mvc.perform(post("/api/missions").contentType(MediaType.APPLICATION_JSON)
-            .content(request.toString())).andExpect(status().isCreated()).andReturn()
+            .content(request.toString())).andExpect(status().isCreated())
+            .andExpect(header().exists("Location")).andReturn()
             .getResponse().getContentAsString()).get("id").asLong();
     }
 
@@ -102,6 +103,58 @@ class MissionApiIntegrationTest {
         assertTrue(copy.get("name").asText().endsWith(" (copie)"));
         mvc.perform(delete("/api/missions/{id}", copy.get("id").asLong())).andExpect(status().isNoContent());
         mvc.perform(delete("/api/missions/{id}", id)).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void returnsProblemDetailsForMissingResourceAndInvalidInput() throws Exception {
+        mvc.perform(get("/api/missions/9223372036854775807"))
+            .andExpect(status().isNotFound())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.status").value(404))
+            .andExpect(jsonPath("$.title").value("Resource not found"))
+            .andExpect(jsonPath("$.detail").isString())
+            .andExpect(jsonPath("$.message").isString());
+        mvc.perform(post("/api/missions").contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.title").value("Validation failed"))
+            .andExpect(jsonPath("$.errors.name").isString());
+        mvc.perform(post("/api/missions").contentType(MediaType.APPLICATION_JSON).content("{"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.title").value("Malformed request"));
+        mvc.perform(get("/api/missions/not-a-number"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.title").value("Invalid parameter"));
+    }
+
+    @Test
+    void creationAndDuplicationLocationsIdentifyReadableResources() throws Exception {
+        var request = mapper.createObjectNode().put("name", "REST-location-test")
+            .put("objective", "Verifier les reponses REST").put("selectionMode", "MANUAL")
+            .put("maxAttempts", 1);
+        var created = mvc.perform(post("/api/missions").contentType(MediaType.APPLICATION_JSON)
+            .content(request.toString())).andExpect(status().isCreated()).andReturn().getResponse();
+        long id = mapper.readTree(created.getContentAsString()).path("id").asLong();
+        assertEquals("http://localhost/api/missions/" + id, created.getHeader("Location"));
+        mvc.perform(get("/api/missions/{id}", id)).andExpect(status().isOk());
+        var copy = mvc.perform(post("/api/missions/{id}/duplicate", id))
+            .andExpect(status().isCreated()).andReturn().getResponse();
+        long copyId = mapper.readTree(copy.getContentAsString()).path("id").asLong();
+        assertEquals("http://localhost/api/missions/" + copyId, copy.getHeader("Location"));
+        mvc.perform(get("/api/missions/{id}", copyId)).andExpect(status().isOk());
+        mvc.perform(delete("/api/missions/{id}", copyId)).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/missions/{id}", id)).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void exposesActuatorInformationAndMetrics() throws Exception {
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("UP"));
+        mvc.perform(get("/actuator/info")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.app.name").value("m3-mission-service"));
+        mvc.perform(get("/actuator/metrics/jvm.memory.used")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.name").value("jvm.memory.used"));
+        mvc.perform(get("/actuator/loggers/tn.esprit.mission")).andExpect(status().isOk());
     }
 
     private JsonNode workflow(long id) throws Exception {

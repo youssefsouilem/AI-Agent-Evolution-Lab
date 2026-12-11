@@ -69,6 +69,18 @@ public class MissionService {
         return missions.save(mission);
     }
 
+    public static boolean hasDefinedObjective(String objective) {
+        if(objective==null) return false;
+        String value=objective.trim().toLowerCase(java.util.Locale.ROOT);
+        return !value.isBlank() && !java.util.Set.of("mission à définir","mission a definir","objectif à définir").contains(value)
+            && !value.matches("\\p{L}+") && !value.matches("(\\p{L})\\1+");
+    }
+
+    public static void requireObjective(String objective) {
+        if(!hasDefinedObjective(objective)) throw new IllegalArgumentException(
+            "Décrivez la tâche à réaliser dans l’objectif de la mission avant de lancer l’exécution.");
+    }
+
     @Transactional
     public Mission getForUpdate(Long id) {
         var mission = missions.findByIdForUpdate(id).orElseThrow(() ->
@@ -83,7 +95,7 @@ public class MissionService {
         getForUpdate(id);
         if (
             !executions.findByMissionIdOrderByIdDesc(id).isEmpty()
-        ) throw new IllegalArgumentException(
+        ) throw new tn.esprit.mission.exception.ExecutionConflictException(
             "Cette mission a des executions : suppression refusee pour conserver l'historique."
         );
         edges.deleteByMissionId(id);
@@ -108,6 +120,7 @@ public class MissionService {
             original.getOwnerId()
         );
         Mission result = create(copy);
+        result.setWorkflowObjective(original.getWorkflowObjective());
         var oldSteps = steps.findByMissionIdOrderByStepOrderAsc(id);
         Map<Long, Long> idMap = new HashMap<>();
         for (var step : oldSteps) {
