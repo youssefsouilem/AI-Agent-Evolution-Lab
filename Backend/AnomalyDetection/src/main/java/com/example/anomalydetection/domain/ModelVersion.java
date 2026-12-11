@@ -20,7 +20,7 @@ public class ModelVersion {
     private String algorithm;
     private Double contamination;
     private Double thresholdScore;
-    @Column(columnDefinition = "CLOB")
+    @Column(columnDefinition = "text")
     private String features;
     @Column(nullable = false)
     private boolean active;

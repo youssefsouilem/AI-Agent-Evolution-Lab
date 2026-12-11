@@ -9,6 +9,7 @@ import {
   Home,
   Lock,
   LogOut,
+  Radio,
   Menu,
   Sparkles,
   UserCheck,
@@ -250,6 +251,14 @@ export default function MainLayout() {
                     className={({ isActive }) => (isActive ? 'active' : '')}
                   >
                     <span>Modèles</span>
+                  </NavLink>
+                  <NavLink
+                    to="/monitoring/engine"
+                    onClick={() => setMobileOpen(false)}
+                    className={({ isActive }) => (isActive ? 'active' : '')}
+                  >
+                    <Radio size={14} />
+                    <span>Tester le moteur IA</span>
                   </NavLink>
                 </div>
               )}
