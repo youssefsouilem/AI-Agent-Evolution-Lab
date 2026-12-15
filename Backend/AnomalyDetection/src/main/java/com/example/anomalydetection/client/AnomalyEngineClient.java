@@ -18,6 +18,11 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * HTTP client for the Python FastAPI anomaly engine (Isolation Forest).
+ * Internal scoring/model lookup calls fall back to deterministic rules; proxy calls
+ * preserve engine errors so API clients can see failed requests.
+ */
 @Component
 public class AnomalyEngineClient {
     private static final Logger log = LoggerFactory.getLogger(AnomalyEngineClient.class);
@@ -25,11 +30,10 @@ public class AnomalyEngineClient {
     private final boolean enabled;
     private final RestClient rest;
 
-    public AnomalyEngineClient(
-            @Value("${anomaly.engine.enabled:true}") boolean enabled,
-            @Value("${anomaly.engine.base-url:http://localhost:8000}") String baseUrl,
-            @Value("${anomaly.engine.connect-timeout-ms:1000}") int connectTimeoutMs,
-            @Value("${anomaly.engine.read-timeout-ms:2000}") int readTimeoutMs) {
+    public AnomalyEngineClient(@Value("${anomaly.engine.enabled:true}") boolean enabled,
+                               @Value("${anomaly.engine.base-url:http://localhost:8000}") String baseUrl,
+                               @Value("${anomaly.engine.connect-timeout-ms:1000}") int connectTimeoutMs,
+                               @Value("${anomaly.engine.read-timeout-ms:2000}") int readTimeoutMs) {
         this.enabled = enabled;
         HttpClient http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
@@ -40,31 +44,34 @@ public class AnomalyEngineClient {
         this.rest = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
     }
 
+    /** POST /score : Isolation Forest score for one execution. */
     public Optional<EngineScore> score(long durationMs, int tokensUsed, int retryCount) {
         if (!enabled) return Optional.empty();
         try {
-            return Optional.ofNullable(rest.post().uri("/score")
+            EngineScore result = rest.post().uri("/score")
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(new ScoreRequest(durationMs, tokensUsed, retryCount))
                     .retrieve()
-                    .body(EngineScore.class));
+                    .body(EngineScore.class);
+            return Optional.ofNullable(result);
         } catch (RestClientException e) {
-            log.warn("Anomaly engine /score unavailable; using deterministic rules: {}", e.getMessage());
+            log.warn("Anomaly engine /score unavailable, using rules only: {}", e.getMessage());
             return Optional.empty();
         }
     }
 
+    /** GET /model/info : metadata of the model currently loaded by the engine. */
     public Optional<EngineModelInfo> modelInfo() {
         if (!enabled) return Optional.empty();
         try {
-            return Optional.ofNullable(rest.get().uri("/model/info")
-                    .retrieve().body(EngineModelInfo.class));
+            return Optional.ofNullable(rest.get().uri("/model/info").retrieve().body(EngineModelInfo.class));
         } catch (RestClientException e) {
             log.warn("Anomaly engine /model/info unavailable: {}", e.getMessage());
             return Optional.empty();
         }
     }
 
+    /** GET /health : true when the engine answers. */
     public boolean isUp() {
         if (!enabled) return false;
         try {
@@ -149,8 +156,7 @@ public class AnomalyEngineClient {
     }
 
     private ResponseStatusException unavailableException(RestClientException e) {
-        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "Anomaly engine is unavailable", e);
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Anomaly engine is unavailable", e);
     }
 
     public record ScoreRequest(long durationMs, int tokensUsed, int retryCount) {}
