@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.RestController;
 import tn.esprit.agentservice.config.CurrentUser;
 import tn.esprit.agentservice.dto.AgentAssistRequest;
 import tn.esprit.agentservice.dto.AgentProposal;
+import tn.esprit.agentservice.dto.AgentConversationRequest;
+import tn.esprit.agentservice.dto.AgentConversationResponse;
 import tn.esprit.agentservice.service.AgentAssistService;
 
 @RestController
@@ -40,5 +42,11 @@ public class AgentAssistController {
             Authentication authentication
     ) {
         return assist.propose(request, CurrentUser.from(authentication));
+    }
+
+    @PostMapping("/chat")
+    public AgentConversationResponse converse(@Valid @RequestBody AgentConversationRequest request,
+                                               Authentication authentication) {
+        return assist.converse(request,CurrentUser.from(authentication));
     }
 }

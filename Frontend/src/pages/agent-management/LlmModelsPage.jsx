@@ -42,7 +42,7 @@ export default function LlmModelsPage() {
       <div className="m1-page-head">
         <div>
           <h1>Modèles LLM</h1>
-          <p>Catalogue des modèles de langage configurés et utilisables par vos agents.</p>
+          <p>Modèles configurés pour vos agents. La présence d’une clé ne garantit pas les crédits ou l’accès au modèle.</p>
         </div>
         <button type="button" className="m1-ghost" onClick={loadModels} disabled={loading}>
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
@@ -124,7 +124,7 @@ export default function LlmModelsPage() {
                         gap: 6,
                       }}
                     >
-                      <Check size={13} /> Disponible
+                      <Check size={13} /> Configuré · appel non vérifié
                     </span>
                   ) : (
                     <span

@@ -1,77 +1,97 @@
 package tn.esprit.mission.exception;
 
-import java.time.Instant;
-import java.util.*;
-import org.springframework.http.*;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
-
-    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
-    public ResponseEntity<Map<String, Object>> forbidden(org.springframework.security.access.AccessDeniedException ex) {
-        return error(HttpStatus.FORBIDDEN, ex.getMessage());
-    }
-
     @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<Map<String, Object>> missing(
-        ResourceNotFoundException ex
-    ) {
-        return error(HttpStatus.NOT_FOUND, ex.getMessage());
-    }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, Object>> invalid(
-        IllegalArgumentException ex
-    ) {
-        return error(HttpStatus.BAD_REQUEST, ex.getMessage());
-    }
-
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, Object>> validation(
-        MethodArgumentNotValidException ex
-    ) {
-        String message = ex
-            .getBindingResult()
-            .getFieldErrors()
-            .stream()
-            .map(f -> f.getField() + ": " + f.getDefaultMessage())
-            .distinct()
-            .reduce((a, b) -> a + "; " + b)
-            .orElse("Requete invalide");
-        return error(HttpStatus.BAD_REQUEST, message);
-    }
-
-    @ExceptionHandler(AgentCatalogUnavailableException.class)
-    public ResponseEntity<Map<String, Object>> catalogueUnavailable(AgentCatalogUnavailableException ex) {
-        return error(HttpStatus.BAD_GATEWAY, ex.getMessage());
+    public ProblemDetail handleNotFound(ResourceNotFoundException ex) {
+        return problem(HttpStatus.NOT_FOUND, "Resource not found", ex.getMessage());
     }
 
     @ExceptionHandler(ExecutionConflictException.class)
-    public ResponseEntity<Map<String, Object>> executionConflict(ExecutionConflictException ex) {
-        return error(HttpStatus.CONFLICT, ex.getMessage());
+    public ProblemDetail handleConflict(ExecutionConflictException ex) {
+        return problem(HttpStatus.CONFLICT, "Conflict", ex.getMessage());
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ProblemDetail handleIntegrity(DataIntegrityViolationException ex) {
+        return problem(HttpStatus.CONFLICT, "Conflict", "The operation violates a database constraint");
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ProblemDetail handleValidation(MethodArgumentNotValidException ex) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        for (var error : ex.getBindingResult().getFieldErrors()) {
+            errors.putIfAbsent(error.getField(), error.getDefaultMessage());
+        }
+        ProblemDetail pd = problem(HttpStatus.BAD_REQUEST, "Validation failed", "One or more fields are invalid");
+        pd.setProperty("errors", errors);
+        // Retain useful field messages for the existing frontend.
+        pd.setProperty("message", errors.entrySet().stream()
+            .map(e -> e.getKey() + ": " + e.getValue())
+            .reduce((a, b) -> a + "; " + b).orElse(pd.getDetail()));
+        return pd;
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ProblemDetail handleUnreadable(HttpMessageNotReadableException ex) {
+        return problem(HttpStatus.BAD_REQUEST, "Malformed request", "Request body is missing or is not valid JSON");
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        return problem(HttpStatus.BAD_REQUEST, "Invalid parameter", "Parameter '" + ex.getName() + "' has an invalid value");
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ProblemDetail handleInvalid(IllegalArgumentException ex) {
+        return problem(HttpStatus.BAD_REQUEST, "Invalid request", ex.getMessage());
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleForbidden(AccessDeniedException ex) {
+        return problem(HttpStatus.FORBIDDEN, "Forbidden", ex.getMessage());
+    }
+
+    @ExceptionHandler(AgentCatalogUnavailableException.class)
+    public ProblemDetail handleCatalogue(AgentCatalogUnavailableException ex) {
+        return problem(HttpStatus.BAD_GATEWAY, "Agent catalogue unavailable", ex.getMessage());
     }
 
     @ExceptionHandler(MonitoringUnavailableException.class)
-    public ResponseEntity<Map<String, Object>> monitoringUnavailable(MonitoringUnavailableException ex) {
-        return error(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+    public ProblemDetail handleMonitoringUnavailable(MonitoringUnavailableException ex) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Monitoring unavailable", ex.getMessage());
     }
 
     @ExceptionHandler(MonitoringContractException.class)
-    public ResponseEntity<Map<String, Object>> monitoringContract(MonitoringContractException ex) {
-        return error(HttpStatus.BAD_GATEWAY, ex.getMessage());
+    public ProblemDetail handleMonitoringContract(MonitoringContractException ex) {
+        return problem(HttpStatus.BAD_GATEWAY, "Invalid monitoring response", ex.getMessage());
     }
 
-    private ResponseEntity<Map<String, Object>> error(
-        HttpStatus status,
-        String message
-    ) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("timestamp", Instant.now().toString());
-        data.put("status", status.value());
-        data.put("error", status.getReasonPhrase());
-        data.put("message", message);
-        return ResponseEntity.status(status).body(data);
+    @ExceptionHandler(ResponseStatusException.class)
+    public ProblemDetail handleResponseStatus(ResponseStatusException ex) {
+        HttpStatus known = HttpStatus.resolve(ex.getStatusCode().value());
+        return problem(ex.getStatusCode(), known == null ? "Request failed" : known.getReasonPhrase(),
+            ex.getReason() == null ? "The request could not be processed" : ex.getReason());
+    }
+
+    private ProblemDetail problem(HttpStatusCode status, String title, String detail) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, detail);
+        pd.setTitle(title);
+        pd.setProperty("message", detail);
+        return pd;
     }
 }

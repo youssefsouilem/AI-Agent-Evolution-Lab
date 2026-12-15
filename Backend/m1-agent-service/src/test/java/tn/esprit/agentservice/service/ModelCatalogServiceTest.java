@@ -131,6 +131,16 @@ class ModelCatalogServiceTest {
         assertFalse(message.contains("runtime-test-token"));
     }
 
+    @Test void unavailableLegacyGroqModelResolvesToConfiguredSuccessorOnlyForGroq() {
+        var groq=provider("groq",true,"GROQ_API_KEY");
+        var replacement=new LlmCatalogProperties.Model();replacement.setId("openai/gpt-oss-20b");replacement.setRecommended(true);
+        groq.setModels(List.of(replacement));var props=new LlmCatalogProperties();props.setProviders(List.of(groq));
+        var catalog=new ModelCatalogService(props,new MockEnvironment().withProperty("GROQ_API_KEY","test-key"));
+        assertEquals("groq",catalog.resolveProvider("groq","llama-3.3-70b-versatile"));
+        assertEquals("openai/gpt-oss-20b",catalog.canonicalModelId("groq","llama-3.3-70b-versatile"));
+        assertEquals("llama-3.3-70b-versatile",catalog.canonicalModelId("openrouter","llama-3.3-70b-versatile"));
+    }
+
     private LlmCatalogProperties.Provider provider(String id, boolean enabled, String keyEnv) {
         LlmCatalogProperties.Provider provider = new LlmCatalogProperties.Provider();
         provider.setId(id);

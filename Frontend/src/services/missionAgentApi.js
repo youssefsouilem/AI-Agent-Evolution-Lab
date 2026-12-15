@@ -34,5 +34,11 @@ export async function getAgents(signal) {
     throw new Error('Réponse du catalogue d’agents invalide.');
   }
 
-  return agents;
+  return agents.map(agent => ({
+    ...agent,
+    id: String(agent.id),
+    role: agent.role || agent.name,
+    color: agent.color || '#e8e7ff',
+    versions: agent.versions.filter(v => v.id != null).map(v => ({ ...v, id: String(v.id) }))
+  }));
 }

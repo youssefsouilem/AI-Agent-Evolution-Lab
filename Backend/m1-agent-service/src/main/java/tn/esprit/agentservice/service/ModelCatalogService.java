@@ -99,8 +99,9 @@ public class ModelCatalogService {
     }
 
     private String migratedModelId(String providerId, String modelId) {
-        String replacement = MODEL_MIGRATIONS.get(modelId);
-        if (replacement == null || !"gemini".equals(providerId)) {
+        String replacement = "groq".equals(providerId) && "llama-3.3-70b-versatile".equals(modelId)
+                ? "openai/gpt-oss-20b" : "gemini".equals(providerId) ? MODEL_MIGRATIONS.get(modelId) : null;
+        if (replacement == null) {
             return modelId;
         }
         boolean replacementConfigured = properties.getProviders().stream()

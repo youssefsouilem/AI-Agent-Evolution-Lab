@@ -1,4 +1,4 @@
-import { saveWorkflow, generateWorkflow } from '../../api/missionApi';
+import { saveWorkflow, proposeAutomaticWorkflow, applyAutomaticWorkflow } from '../../api/missionApi';
 import {
   fromWorkflowResponse,
   toWorkflowRequest,
@@ -30,6 +30,7 @@ import {
 import { useMissions } from '../../context/MissionContext';
 
 import { useAgentCatalog } from '../../context/AgentCatalogContext';
+import { getAgents } from '../../services/missionAgentApi';
 
 import AgentSelector from './AgentSelector';
 import WorkflowCanvas from './WorkflowCanvas';
@@ -53,6 +54,7 @@ import { useWorkflowHistory } from '../../hooks/useWorkflowHistory';
 import ConfirmDialog from '../common/ConfirmDialog';
 import RenameMissionDialog from './RenameMissionDialog';
 import Modal from '../common/Modal';
+import { useAuth } from '../common/AuthContext';
 
 import {
   loadSettings,
@@ -61,18 +63,23 @@ import {
 } from '../../services/missionApi';
 
 export default function MissionEditor({ mode }) {
+  const { refreshProfile } = useAuth();
   const {
     agents: mockAgents,
     loading: agentsLoading,
-    error: agentsError
+    error: agentsError,
+    retry: refreshCatalogue
   } = useAgentCatalog();
   const { id } = useParams();
 
   const navigate = useNavigate();
   const generationLock = useRef(false);
   const [generating, setGenerating] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const applyLock = useRef(false);
 
-  const { missions, updateMission, loading } = useMissions();
+  const { missions, executions, duplicateMission, updateMission, loading } = useMissions();
+  const [copying, setCopying] = useState(false);
 
   const mission = missions.find((m) => String(m.id) === String(id));
 
@@ -80,6 +87,8 @@ export default function MissionEditor({ mode }) {
     useWorkflowHistory(mission?.nodes || [], mission?.edges || []);
 
   const { nodes, edges } = graph;
+  const liveGraph = useRef(graph);
+  liveGraph.current = graph;
 
   const [selectedId, setSelectedId] = useState(null);
 
@@ -87,6 +96,7 @@ export default function MissionEditor({ mode }) {
   const [saving, setSaving] = useState(false);
   const saveLock = useRef(false);
   const [view, setView] = useState('canvas');
+  const [automaticView, setAutomaticView] = useState('canvas');
   const savedGraph = useRef(
     JSON.stringify(workflowDocument(graph.nodes, graph.edges))
   );
@@ -95,8 +105,11 @@ export default function MissionEditor({ mode }) {
     savedGraph.current;
 
   const [messages, setMessages] = useState(mission?.chatHistory || []);
+  const [chatMissionId, setChatMissionId] = useState(null);
+  const savedChat = useRef('');
 
   const [draft, setDraft] = useState('');
+  const [desiredAgents, setDesiredAgents] = useState('');
 
   const [pending, setPending] = useState(null);
 
@@ -139,14 +152,25 @@ export default function MissionEditor({ mode }) {
       : JSON.stringify(
           workflowDocument(mission.nodes || [], mission.edges || [])
         );
-    setStarted(Boolean(mission.nodes?.length));
+    setStarted(Boolean(mission.nodes?.length || mission.chatHistory?.length));
+    setAutomaticView(mission.nodes?.length ? 'canvas' : 'chat');
 
     setMessages(mission.chatHistory || []);
+    setChatMissionId(String(mission.id));
+    savedChat.current = JSON.stringify(mission.chatHistory || []);
 
     setSelectedId(null);
 
     setIssues([]);
   }, [mission, replace]);
+
+  useEffect(() => {
+    if (chatMissionId !== String(id)) return;
+    const serialized = JSON.stringify(messages);
+    if (serialized === savedChat.current) return;
+    savedChat.current = serialized;
+    updateMission(id, { chatHistory: messages }).catch(() => { savedChat.current = ''; });
+  }, [messages, chatMissionId, id, updateMission]);
 
   useEffect(() => {
     const warn = (event) => {
@@ -198,7 +222,8 @@ export default function MissionEditor({ mode }) {
           x: 95 + nodes.length * 260,
           y: 150 + (nodes.length % 3) * 75
         },
-        mockAgents
+        mockAgents,
+        { allowDraft: true }
       ),
 
       id: `node-${uuid()}`
@@ -211,36 +236,35 @@ export default function MissionEditor({ mode }) {
 
   // Ajouter un noeud logique
 
-  const addLogic = (type) => {
+  const addLogic = (type, afterId = null) => {
+    if (nodes.length >= readSettings().maxSteps) {
+      setErrorMessage(`Limite administrateur : ${readSettings().maxSteps} blocs maximum.`);
+      return;
+    }
     const nodeId = `node-${uuid()}`;
-
-    const labels = {
-      startNode: 'Début',
-      endNode: 'Sortie finale',
-      conditionNode: 'Condition If / Else'
-    };
-
+    const source = nodes.find(node => node.id === afterId);
+    const agentBlock = type === 'agentNode' || type === 'llmNode';
+    const labels = { agentNode: 'Agent', llmNode: 'LLM', startNode: 'Début', endNode: 'Sortie finale', conditionNode: 'Condition If / Else' };
     const node = {
       id: nodeId,
-
-      type,
-
-      position: {
-        x: 120 + nodes.length * 225,
-        y: 130 + (nodes.length % 3) * 100
+      type: agentBlock ? 'agentNode' : type,
+      position: source ? { x: source.position.x + 340, y: source.position.y } : {
+        x: 120 + (nodes.length % 3) * 340, y: 130 + Math.floor(nodes.length / 3) * 200
       },
-
       data: {
-        label: labels[type],
-        variable: 'score',
-        operator: '>=',
-        expected: 0.8,
-        sampleValue: 0.85
+        label: `${labels[type]}${agentBlock ? ' ' + (nodes.filter(n => n.type === 'agentNode').length + 1) : ''}`,
+        order: nodes.length + 1, role: type === 'llmNode' ? 'LLM' : '',
+        agentId: '', agentVersionId: '', instruction: '', inputMapping: '', expectedOutput: '',
+        ...(type === 'conditionNode' ? { variable: 'score', operator: '>=', expected: 0.8, sampleValue: 0.85 } : {})
       }
     };
-
-    setNodes((previous) => [...previous, node]);
-
+    commit(g => ({
+      nodes: [...g.nodes, node],
+      edges: afterId ? [
+        ...g.edges.map(edge => edge.source === afterId ? { ...edge, source: nodeId } : edge),
+        { id: uuid(), source: afterId, target: nodeId, animated: true }
+      ] : g.edges
+    }));
     setSelectedId(nodeId);
   };
 
@@ -374,8 +398,9 @@ export default function MissionEditor({ mode }) {
 
   const run = async () => {
     let settings;
+    let currentCatalogue;
     try {
-      settings = await loadSettings();
+      [settings, currentCatalogue] = await Promise.all([loadSettings(), getAgents()]);
     } catch (error) {
       setErrorMessage(
         `Impossible de vérifier les paramètres : ${error.message}`
@@ -384,7 +409,7 @@ export default function MissionEditor({ mode }) {
     }
 
     const errors = [
-      ...validateWorkflow(nodes, edges, mockAgents, { server: true }),
+      ...validateWorkflow(nodes, edges, currentCatalogue, { server: true }),
       ...validateOrchestration(nodes, edges, settings)
     ];
 
@@ -435,24 +460,25 @@ export default function MissionEditor({ mode }) {
         generationLock.current = true;
         setGenerating(true);
         try {
-          const plan = await generateWorkflow(id, trimmed);
-          const graph = fromWorkflowResponse({
-            steps: plan.steps.map((step) => ({
-              ...step,
-              id: step.stepOrder + 1
-            })),
-            edges: plan.edges.map((edge, index) => ({
-              ...edge,
-              id: index + 1,
-              sourceStepId: edge.sourceStepOrder + 1,
-              targetStepId: edge.targetStepOrder + 1
-            }))
-          });
-          setPending({
-            kind: 'generate',
-            label: 'Appliquer la proposition AI Router validée par M3',
-            payload: graph
-          });
+          const canvas = toWorkflowRequest(nodes, edges, readSettings());
+          const fingerprint = JSON.stringify(workflowDocument(nodes, edges));
+          const history = messages.filter(turn => ['user', 'assistant'].includes(turn.role) && turn.text?.trim())
+            .slice(-12).map(turn => ({role: turn.role, content: turn.text.slice(0,4000)}));
+          const instruction = desiredAgents ? `${trimmed}\n\nNombre d'agents souhaité : ${desiredAgents}. Utilise exactement ce nombre de rôles distincts et utiles pour ce workflow.` : trimmed;
+          const proposal = await proposeAutomaticWorkflow(id, instruction, canvas, history);
+          if (proposal.requiresClarification) {
+            setMessages(previous => [...previous, {role: 'assistant', text: proposal.reply}]);
+            return;
+          }
+          const count = proposal.plan.newAgents.length;
+          const change = {
+            kind: 'automaticProposal', payload: proposal,
+            canvasFingerprint: fingerprint,
+            label: count ? `Créer ${count} agent(s) dans M1 et appliquer les ${proposal.plan.steps.length} étapes proposées`
+              : `Réutiliser les agents existants et appliquer les ${proposal.plan.steps.length} étapes proposées`
+          };
+          try { await applyAutomaticProposal(change); }
+          catch (error) { setPending(change); throw error; }
         } finally {
           generationLock.current = false;
           setGenerating(false);
@@ -526,7 +552,7 @@ export default function MissionEditor({ mode }) {
         ...previous,
         { role: 'assistant', text: error.message }
       ]);
-      setErrorMessage(error.message);
+      if (mode === 'manual') setErrorMessage(error.message);
     }
   };
 
@@ -573,7 +599,7 @@ export default function MissionEditor({ mode }) {
 
   // Appliquer une proposition simulee
 
-  const applyPending = () => {
+  const applyLocalPending = () => {
     if (!pending) {
       return;
     }
@@ -620,13 +646,40 @@ export default function MissionEditor({ mode }) {
 
       {
         role: 'assistant',
-        text: `Modification simulée confirmée : ${pending.label}. Vérifiez le canvas avant toute exécution.`
+        text: `Modification confirmée : ${pending.label}. Vérifiez le canvas avant toute exécution.`
       }
     ]);
 
     setPending(null);
 
     setSaved(false);
+  };
+
+  const applyAutomaticProposal = async (change) => {
+    if (applyLock.current) return;
+    if (change.canvasFingerprint !== JSON.stringify(workflowDocument(liveGraph.current.nodes, liveGraph.current.edges))) {
+      throw new Error('Le canvas a changé pendant la génération. Renvoyez votre demande pour conserver vos modifications.');
+    }
+    applyLock.current = true; setApplying(true);
+    try {
+      const response = await applyAutomaticWorkflow(id, change.payload.proposalId);
+      const confirmed = fromWorkflowResponse(response, { chatHistory: messages });
+      await updateMission(id, { ...confirmed, description: change.payload.plan.missionObjective || mission.description, workflowNeedsSave: false });
+      replace({ nodes: confirmed.nodes, edges: confirmed.edges });
+      savedGraph.current = JSON.stringify(workflowDocument(confirmed.nodes, confirmed.edges));
+      setSelectedId(null); setSaved(true); refreshCatalogue(); refreshProfile();
+      setIssues([]);
+      setAutomaticView('canvas');
+      const roles = change.payload.plan.steps.map(step => step.name).join(' → ');
+      setMessages(previous => [...previous, { role: 'assistant', text: `Votre workflow est prêt : ${roles}. Les agents nécessaires sont configurés dans M1 et le workflow est enregistré. Vous pouvez lancer Run.` }]);
+      setPending(null);
+    } finally { applyLock.current = false; setApplying(false); }
+  };
+  const applyPending = async () => {
+    if (!pending || applyLock.current) return;
+    if (pending.kind !== 'automaticProposal') return applyLocalPending();
+    try { await applyAutomaticProposal(pending); }
+    catch (error) { setMessages(previous => [...previous, {role: 'assistant', text: error.message}]); }
   };
 
   // Importer un workflow JSON
@@ -748,6 +801,7 @@ export default function MissionEditor({ mode }) {
         setNodes={setNodes}
         setEdges={setEdges}
         onSelectNode={selectNode}
+        onAddNode={addLogic}
         onReset={() => {
           setConfirm({
             title: 'Réinitialiser le canvas ?',
@@ -804,7 +858,7 @@ export default function MissionEditor({ mode }) {
               Mission Studio /
               {mode === 'manual'
                 ? ' Flux de travail'
-                : ' Automatique IA · démo'}
+                : ' Automatique IA'}
             </div>
 
             <strong>{mission.name}</strong>
@@ -886,9 +940,13 @@ export default function MissionEditor({ mode }) {
       </div>
 
       <div className="studio-tabs">
+        {mode === 'automatic' && <button
+          className={tab === 'canvas' && automaticView === 'chat' ? 'tab-active' : ''}
+          onClick={() => { setTab('canvas'); setView('canvas'); setAutomaticView('chat'); }}
+        >Studio Chat</button>}
         <button
-          className={tab === 'canvas' ? 'tab-active' : ''}
-          onClick={() => setTab('canvas')}
+          className={tab === 'canvas' && (mode !== 'automatic' || automaticView === 'canvas') ? 'tab-active' : ''}
+          onClick={() => { setTab('canvas'); setAutomaticView('canvas'); }}
         >
           Canvas
         </button>
@@ -903,6 +961,20 @@ export default function MissionEditor({ mode }) {
         </button>
       </div>
 
+      {executions.some(run => String(run.missionId) === String(id)) && (
+        <div className="m3-storage-notice" role="status">
+          <p>Cette mission a déjà été exécutée. Dupliquez-la pour modifier ses étapes tout en conservant son historique.</p>
+          <button className="btn btn-outline" disabled={copying} onClick={async () => {
+            if (copying) return;
+            setCopying(true);
+            try {
+              const copy = await duplicateMission(mission);
+              navigate(`/studio/${copy.id}`);
+            } catch (error) { setErrorMessage('Impossible de dupliquer cette mission. Réessayez.'); }
+            finally { setCopying(false); }
+          }}>{copying ? 'Duplication…' : 'Dupliquer pour modifier'}</button>
+        </div>
+      )}
       <p className="muted m3-storage-notice">
         Workflow et configuration des étapes enregistrés sur le serveur. Les
         versions et le chat restent dans ce navigateur.
@@ -912,7 +984,7 @@ export default function MissionEditor({ mode }) {
           {mission.workflowNotice}
         </p>
       )}
-      {tab === 'canvas' && (
+      {tab === 'canvas' && (mode !== 'automatic' || automaticView === 'canvas') && (
         <div className="studio-tabs" aria-label="Vue du workflow">
           {['canvas', 'code', 'split'].map((option) => (
             <button
@@ -1006,8 +1078,8 @@ export default function MissionEditor({ mode }) {
 
             <p>
               Décrivez votre objectif. L’AI Router configuré proposera un
-              workflow avec les agents actifs de M1, à valider avant
-              enregistrement.
+              workflow adapté à votre canvas. Il choisira les rôles nécessaires,
+              créera et configurera les agents manquants dans M1, puis enregistrera le workflow.
             </p>
 
             <form
@@ -1040,26 +1112,32 @@ export default function MissionEditor({ mode }) {
           </div>
         </div>
       ) : (
-        <div className="m3-automatic-split">
-          <section className="m3-studio-chat">
+        <div className="m3-automatic-split m3-automatic-single">
+          <section className="m3-studio-chat" hidden={automaticView !== 'chat'}>
             <div className="m3-studio-chat-header">
               <strong>Studio Chat</strong>
 
-              <small>AI Router · proposition validée avant application</small>
+              <small>IA · création et configuration automatiques des agents</small>
+              <label>Nombre d’agents{' '}
+                <select className="field" value={desiredAgents} onChange={event => setDesiredAgents(event.target.value)} disabled={generating || applying}>
+                  <option value="">Automatique selon la mission</option>
+                  {Array.from({length:10}, (_, index) => index + 1).map(count => <option key={count} value={count}>{count} agent{count > 1 ? 's' : ''}</option>)}
+                </select>
+              </label>
             </div>
 
             <div className="m3-studio-chat-messages">
               {messages.map((message, index) => (
                 <div key={index} className={`m3-chat-bubble ${message.role}`}>
                   <small>
-                    {message.role === 'user' ? 'Vous' : 'Simulateur'}
+                    {message.role === 'user' ? 'Vous' : 'Assistant'}
                   </small>
 
                   <p>{message.text}</p>
                 </div>
               ))}
 
-              {generating && <p role="status">Génération en cours…</p>}
+              {generating && <p role="status">{applying ? 'Création des agents et enregistrement du workflow…' : 'Analyse de votre demande et choix des agents…'}</p>}
 
             </div>
 
@@ -1068,14 +1146,27 @@ export default function MissionEditor({ mode }) {
                   <strong>Aperçu du changement</strong>
 
                   <p>{pending.label}</p>
+                  {pending.kind === 'automaticProposal' && <div className="m3-proposal-summary">
+                    <p>La création n’a pas pu se terminer. Réessayez ce même plan sans créer de doublons.</p>
+                    {pending.payload.plan.newAgents.length > 0 && <>
+                      <strong>Nouveaux agents proposés · {pending.payload.model}</strong>
+                      {pending.payload.plan.newAgents.map(agent => <details key={agent.key}>
+                        <summary>{agent.name}</summary><p>{agent.description}</p><pre>{agent.systemPrompt}</pre>
+                      </details>)}
+                    </>}
+                    <strong>Étapes du workflow</strong>
+                    <ol>{pending.payload.plan.steps.map((step, index) => <li key={index}>{step.name}<small>{step.agentKey ? 'Nouvel agent proposé' : `Agent M1 ${step.agentId}`} · {step.instruction}</small></li>)}</ol>
+                    <p>La création respecte le quota M1. Annuler ne crée aucun agent.</p>
+                  </div>}
 
                   <div>
-                    <button className="btn btn-primary" onClick={applyPending}>
-                      Confirmer
+                    <button className="btn btn-primary" disabled={applying} onClick={applyPending}>
+                      {applying ? 'Création et enregistrement…' : pending.kind === 'automaticProposal' ? 'Réessayer la création' : 'Confirmer'}
                     </button>
 
                     <button
                       className="btn btn-outline"
+                      disabled={applying}
                       onClick={() => {
                         setPending(null);
 
@@ -1121,7 +1212,7 @@ export default function MissionEditor({ mode }) {
             {templateChoices}
           </section>
 
-          {editor}
+          {automaticView === 'canvas' && editor}
         </div>
       )}
 

@@ -1,23 +1,32 @@
-import { Search, Plus, Bot } from 'lucide-react';
+import { Search, Plus, Bot, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useAgentCatalog } from '../../context/AgentCatalogContext';
 import NodePalette from './NodePalette';
 
 export default function AgentSelector({ onAdd, onAddLogic }) {
   const { agents, loading, error, retry } = useAgentCatalog();
-  const mockAgents = agents.filter(a => a.status === 'ACTIVE' && a.versions.some(v => v.active));
+  const unavailableReason = (agent) => agent.status !== 'ACTIVE'
+    ? 'Agent inactif : activez-le dans M1.'
+    : !agent.versions.some(v => v.active)
+      ? 'Aucune version active : créez ou activez une version dans M1.'
+      : '';
+  const mockAgents = agents;
   const [query, setQuery] = useState('');
   const filtered = mockAgents.filter((a) =>
     `${a.name} ${a.role}`.toLowerCase().includes(query.toLowerCase())
   );
   return (
     <section className="agents-panel">
+      {onAddLogic && <NodePalette onAdd={onAddLogic} />}
       <div className="panel-head">
         <div>
           <strong>Agents disponibles</strong>
           <small>Catalogue fourni par M3</small>
         </div>
         <span className="count">{mockAgents.length}</span>
+        <button type="button" className="icon-button" onClick={retry} disabled={loading} aria-label="Actualiser les agents" title="Actualiser depuis M1">
+          <RefreshCw size={16} />
+        </button>
       </div>
       <label className="search-box compact">
         <Search size={16} />
@@ -42,7 +51,7 @@ export default function AgentSelector({ onAdd, onAddLogic }) {
             </span>
             <span className="agent-choice-text">
               <strong>{agent.name}</strong>
-              <small>{agent.role}</small>
+              <small>{unavailableReason(agent) || agent.role}</small>
             </span>
             <Plus size={16} className="plus-icon" />
           </button>
@@ -50,9 +59,8 @@ export default function AgentSelector({ onAdd, onAddLogic }) {
         {!loading && !error && !filtered.length && <p className="empty-mini">Aucun agent trouvé.</p>}
       </div>
       <div className="panel-note">
-        Seuls les agents actifs avec une version active peuvent être ajoutés. La source JSON ou M1 est configurée dans le backend.
+        Tous les agents du catalogue sont affichés. Vous pouvez tous les ajouter pour préparer leurs instructions. Une activation et une version active dans M1 sont nécessaires avant exécution. Actualisez la liste après une modification dans M1.
       </div>
-      {onAddLogic && <NodePalette onAdd={onAddLogic} />}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 package com.example.anomalydetection.service;
 
 import com.example.anomalydetection.api.AnomalyCheckRequest;
+import com.example.anomalydetection.client.AnomalyEngineClient;
 import com.example.anomalydetection.domain.Alert;
 import com.example.anomalydetection.domain.AnomalyCheck;
 import com.example.anomalydetection.domain.AnomalyReason;
@@ -19,7 +20,8 @@ import org.springframework.stereotype.Service;
 public class AnomalyCheckService {
     private final AnomalyCheckRepository repository;
     private final ModelVersionService models;
-    public AnomalyCheckService(AnomalyCheckRepository repository, ModelVersionService models) { this.repository = repository; this.models = models; }
+    private final AnomalyEngineClient engine;
+    public AnomalyCheckService(AnomalyCheckRepository repository, ModelVersionService models, AnomalyEngineClient engine) { this.repository = repository; this.models = models; this.engine = engine; }
     public List<AnomalyCheck> findAll() { return repository.findAll(); }
     public AnomalyCheck findById(Long id) { return repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Anomaly check not found: " + id)); }
     @Transactional
@@ -55,8 +57,13 @@ public class AnomalyCheckService {
         if (r.retryCount() >= 3) return new Assessment(.85, true, Severity.CRITICAL, AnomalyReason.EXCESSIVE_RETRIES, true, DetectionSource.RULE);
         if (r.durationMs() > 30_000) return new Assessment(.75, true, Severity.MINOR, AnomalyReason.HIGH_LATENCY, false, DetectionSource.RULE);
         if (r.tokensUsed() > 100_000) return new Assessment(.70, true, Severity.MINOR, AnomalyReason.HIGH_TOKEN_USAGE, false, DetectionSource.RULE);
-        double score = model != null && model.getThresholdScore() != null ? model.getThresholdScore() / 2 : 0.1;
-        return new Assessment(score, false, Severity.NONE, AnomalyReason.NONE, false, model == null ? DetectionSource.RULE : DetectionSource.ISOLATION_FOREST);
+        // Deterministic rules found nothing: ask the Python Isolation Forest engine (POST /score).
+        // If the engine is down or disabled we never invent a score: rules-only result, source RULE.
+        return engine.score(r.durationMs(), r.tokensUsed(), r.retryCount())
+                .map(s -> s.outlier()
+                        ? new Assessment(s.anomalyScore(), true, Severity.MINOR, AnomalyReason.STATISTICAL_OUTLIER, false, DetectionSource.ISOLATION_FOREST)
+                        : new Assessment(s.anomalyScore(), false, Severity.NONE, AnomalyReason.NONE, false, DetectionSource.ISOLATION_FOREST))
+                .orElseGet(() -> new Assessment(0.0, false, Severity.NONE, AnomalyReason.NONE, false, DetectionSource.RULE));
     }
     private record Assessment(double score, boolean detected, Severity severity, AnomalyReason reason, boolean blocking, DetectionSource source) {}
 }

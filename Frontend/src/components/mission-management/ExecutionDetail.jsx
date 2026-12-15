@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Download, Play, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Copy, Download, Play, RefreshCw } from 'lucide-react';
 import { useMissions } from '../../context/MissionContext';
 import WorkflowCanvas from './WorkflowCanvas';
 import ExecutionTimeline from './ExecutionTimeline';
@@ -10,6 +10,30 @@ import {
   activeExecutionStatuses,
   executionDuration
 } from '../../utils/execution';
+
+function AnswerCode({ language, code }) {
+  const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
+  return <div className="execution-answer-code">
+    <div><span>{language ? `Code ${language}` : 'Code généré'}</span>
+      <button type="button" className="btn btn-outline" onClick={async () => {
+        try { await navigator.clipboard.writeText(code); setCopied(true); setCopyError(false); }
+        catch { setCopyError(true); }
+      }}><Copy size={14} /> {copied ? 'Copié' : 'Copier le code'}</button>
+    </div>
+    <pre><code>{code}</code></pre>
+    {copyError && <p role="status">Sélectionnez le code pour le copier manuellement.</p>}
+  </div>;
+}
+
+function AnswerContent({ text }) {
+  return text.split(/(```[\s\S]*?```)/g).filter(Boolean).map((part, index) => {
+    const fenced = part.match(/^```([^\n]*)\n([\s\S]*?)```$/);
+    return fenced
+      ? <AnswerCode key={index} language={fenced[1].trim()} code={fenced[2].trimEnd()} />
+      : <p className="execution-answer-text" key={index}>{part.trim()}</p>;
+  });
+}
 
 export default function ExecutionDetail() {
   const { id } = useParams();
@@ -24,6 +48,7 @@ export default function ExecutionDetail() {
     refreshExecution,
     evaluateExecution,
     updateExecution,
+    updateMission,
     executionError
   } = useMissions();
   const [tab, setTab] = useState('run');
@@ -31,6 +56,15 @@ export default function ExecutionDetail() {
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const mission = missions.find((item) => String(item.id) === id);
+  const [objective, setObjective] = useState('');
+  const objectiveDefined = (value) => {
+    const text = (value || '').trim().toLowerCase();
+    return !!text && !['mission à définir', 'mission a definir', 'objectif à définir'].includes(text)
+      && !/^\p{L}+$/u.test(text) && !/^(\p{L})\1+$/u.test(text);
+  };
+  useEffect(() => { setObjective(objectiveDefined(mission?.description) ? mission.description : ''); }, [id, mission?.description]);
+  const ready = objectiveDefined(mission?.description);
+  const workflowReviewed = !!mission?.workflowObjective && mission.workflowObjective.trim() === mission?.description?.trim();
   const records = executions.filter((item) => String(item.missionId) === id);
   const runId = params.get('run');
   const current = runId
@@ -47,6 +81,7 @@ export default function ExecutionDetail() {
     activeExecutionStatuses.includes(item.status)
   );
   const status = current?.status || 'PENDING';
+  const answer = current?.publicationStatus === 'BLOCKED' ? null : current?.finalResult || current?.candidateResult;
   const simulated = current?.metricsSource === 'SIMULATED';
   const duration =
     current?.durationMs ??
@@ -117,7 +152,7 @@ export default function ExecutionDetail() {
           </button>
           <button
             className="btn btn-primary"
-            disabled={busy || active || !!mission.workflowError}
+            disabled={busy || active || !!mission.workflowError || !ready || !workflowReviewed}
             onClick={start}
           >
             <Play size={16} />
@@ -125,6 +160,23 @@ export default function ExecutionDetail() {
           </button>
         </div>
       </div>
+      <details className="m3-panel execution-objective-form" open={!ready}>
+        <summary>Objectif de la mission{!ready ? ' · à compléter avant Run' : ''}</summary>
+        <form onSubmit={(event) => { event.preventDefault(); perform(async () => {
+          if (!objectiveDefined(objective)) throw new Error('Décrivez une tâche ou une question précise à traiter.');
+          await updateMission(id, { description: objective.trim() });
+        }); }}>
+          <label htmlFor="run-objective">Que doivent réaliser les agents ?</label>
+          <textarea id="run-objective" className="input" rows={3} maxLength={4000} value={objective}
+            placeholder="Décrivez la tâche, les données utiles et le résultat attendu."
+            onChange={(event) => setObjective(event.target.value)} style={{ width: '100%', margin: '10px 0' }} />
+          <button className="btn btn-outline" disabled={busy || active || !objectiveDefined(objective)}>Enregistrer l’objectif</button>
+        </form>
+      </details>
+      {ready && !workflowReviewed && <div className="m3-panel" role="alert">
+        <p>Vérifiez que les agents et leurs instructions correspondent à cet objectif, puis enregistrez le workflow dans Studio.</p>
+        <button className="btn btn-outline" onClick={() => navigate(`/studio/${id}`)}>Revoir le workflow</button>
+      </div>}
       <div className="studio-tabs">
         {['canvas', 'run'].map((name) => (
           <button
@@ -152,6 +204,21 @@ export default function ExecutionDetail() {
         </div>
       ) : (
         <div className="run-page">
+          <section className="run-box execution-primary-answer" aria-label="Réponse à la mission">
+            <div className="execution-answer-heading">
+              <h2>Réponse à la mission</h2>
+              {answer && <span className="muted">{simulated ? 'Réponse simulée' : current?.finalResult ? 'Validée' : 'Validation M6 en attente'}</span>}
+            </div>
+            {current?.publicationStatus === 'BLOCKED'
+              ? <p>La validation M6 a bloqué la publication de ce résultat.</p>
+              : answer
+                ? <>
+                  {simulated && <p className="execution-code-note">Simulation : aucun modèle IA réel n’a été appelé.</p>}
+                  {/```/.test(answer) && <p className="execution-code-note">Le code a été généré et relu par les agents. Il n’a pas été exécuté dans un interpréteur.</p>}
+                  <AnswerContent text={answer} />
+                </>
+                : <p role="status">{status === 'COMPLETED' ? 'Les appels sont terminés mais aucune réponse exploitable n’a été reçue.' : current ? 'Les agents préparent leur réponse…' : 'Lancez le workflow pour obtenir une réponse ici.'}</p>}
+          </section>
           <div className="run-summary">
             <div>
               <span className="eyebrow">
@@ -167,8 +234,8 @@ export default function ExecutionDetail() {
               </p>
               {current && <small>ID : {current.id}</small>}
             </div>
-            <span className={`status-pill ${status.toLowerCase()}`}>
-              {current ? status : 'Non lancée'}
+            <span className={`status-pill ${status.toLowerCase()}`} title={`Statut technique : ${status}`}>
+              {current ? status === 'COMPLETED' ? 'Appels terminés' : status : 'Non lancée'}
             </span>
           </div>
           {runId && !current && (
@@ -240,11 +307,11 @@ export default function ExecutionDetail() {
               </strong>
             </div>
             <div>
-              <span>Appels / tentatives d’agents</span>
+              <span>Appels aux agents</span>
               <strong>{current?.attempts ?? '—'}</strong>
             </div>
             <div>
-              <span>Étapes traitées</span>
+              <span>Étapes de ce workflow</span>
               <strong>
                 {current?.steps.filter((step) =>
                   ['COMPLETED', 'SKIPPED'].includes(step.status)
@@ -282,33 +349,11 @@ export default function ExecutionDetail() {
                 }
               />
               <section className="run-box">
-                <h3>Résultat publié</h3>
-                <p style={{ whiteSpace: 'pre-wrap' }}>
-                  {current?.finalResult ||
-                    (status === 'COMPLETED'
-                      ? 'Exécution terminée. Aucun résultat final publié par le serveur.'
-                      : 'Le résultat apparaîtra après publication par le serveur.')}
-                </p>
-                {current?.candidateResult && current?.publicationStatus !== "BLOCKED" && (
-                  <details>
-                    <summary>
-                      Résultat candidat — non publié
-                      {simulated ? ' · simulé' : ''}
-                    </summary>
-                    <pre
-                      style={{
-                        whiteSpace: 'pre-wrap',
-                        overflowWrap: 'anywhere'
-                      }}
-                    >
-                      {current.candidateResult}
-                    </pre>
-                  </details>
-                )}
-                <div className="run-log">
-                  <strong>
+                <h3>Détails des réponses</h3>
+                <details className="run-log">
+                  <summary>
                     Sorties intermédiaires{simulated ? ' simulées' : ''}
-                  </strong>
+                  </summary>
                   {(current?.steps || []).map((step) => (
                     <div key={step.nodeId}>
                       <strong>{step.name}</strong>
@@ -319,7 +364,7 @@ export default function ExecutionDetail() {
                       </p>
                     </div>
                   ))}
-                </div>
+                </details>
                 <details>
                   <summary>Historique des tentatives ({current?.attemptHistory?.length || 0})</summary>
                   {(current?.attemptHistory || []).map(attempt => <div key={attempt.id} className="run-log">

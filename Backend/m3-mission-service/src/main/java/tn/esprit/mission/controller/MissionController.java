@@ -1,6 +1,14 @@
 package tn.esprit.mission.controller;
 
 import jakarta.validation.Valid;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import java.net.URI;
 import org.springframework.data.domain.*;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
@@ -10,6 +18,7 @@ import tn.esprit.mission.service.MissionService;
 
 @RestController
 @RequestMapping("/api/missions")
+@Tag(name = "Missions", description = "Gestion des missions et de leurs objectifs")
 public class MissionController {
 
     private final MissionService service;
@@ -23,21 +32,33 @@ public class MissionController {
     public record GenerateRequest(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 4000) String instruction) {}
 
     @PostMapping("/{id}/generate")
-    public tn.esprit.mission.dto.WorkflowRequest generate(@PathVariable Long id, @Valid @RequestBody GenerateRequest request) {
+    @Operation(summary = "Generer un workflow avec les agents disponibles")
+    @ApiResponse(responseCode = "200", description = "Workflow genere")
+    @ApiResponse(responseCode = "400", description = "Demande invalide", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "404", description = "Mission introuvable", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "502", description = "Moteur IA indisponible ou reponse invalide", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public tn.esprit.mission.dto.WorkflowRequest generate(@Parameter(description = "Identifiant de mission", example = "1") @PathVariable Long id, @Valid @RequestBody GenerateRequest request) {
         return generation.generate(id, request.instruction());
     }
 
     @PostMapping
+    @Operation(summary = "Creer une mission")
+    @ApiResponse(responseCode = "201", description = "Mission creee")
+    @ApiResponse(responseCode = "400", description = "Donnees invalides", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<Mission> create(
         @Valid @RequestBody MissionRequest request
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(
-            service.create(request)
-        );
+        Mission created = service.create(request);
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+            .path("/{id}").buildAndExpand(created.getId()).toUri();
+        return ResponseEntity.created(location).body(created);
     }
 
     @GetMapping
-    public Page<Mission> list(
+    @Operation(summary = "Lister les missions avec recherche et pagination")
+    @ApiResponse(responseCode = "200", description = "Page de missions")
+    @ApiResponse(responseCode = "400", description = "Pagination invalide", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public Page<Mission> findAll(
         @RequestParam(defaultValue = "") String search,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "10") int size
@@ -52,28 +73,43 @@ public class MissionController {
     }
 
     @GetMapping("/{id}")
-    public Mission get(@PathVariable Long id) {
+    @Operation(summary = "Consulter une mission par identifiant")
+    @ApiResponse(responseCode = "200", description = "Mission trouvee")
+    @ApiResponse(responseCode = "404", description = "Mission introuvable", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public Mission findById(@Parameter(description = "Identifiant de mission", example = "1") @PathVariable Long id) {
         return service.get(id);
     }
 
     @PutMapping("/{id}")
+    @Operation(summary = "Modifier une mission")
+    @ApiResponse(responseCode = "200", description = "Mission modifiee")
+    @ApiResponse(responseCode = "400", description = "Donnees invalides", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "404", description = "Mission introuvable", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public Mission update(
-        @PathVariable Long id,
+        @Parameter(description = "Identifiant de mission", example = "1") @PathVariable Long id,
         @Valid @RequestBody MissionRequest request
     ) {
         return service.update(id, request);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
+    @Operation(summary = "Supprimer une mission")
+    @ApiResponse(responseCode = "204", description = "Mission supprimee")
+    @ApiResponse(responseCode = "409", description = "Mission avec executions : suppression refusee", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "404", description = "Mission introuvable", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public ResponseEntity<Void> delete(@Parameter(description = "Identifiant de mission", example = "1") @PathVariable Long id) {
         service.delete(id);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/duplicate")
-    public ResponseEntity<Mission> duplicate(@PathVariable Long id) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(
-            service.duplicate(id)
-        );
+    @Operation(summary = "Dupliquer une mission et son workflow")
+    @ApiResponse(responseCode = "201", description = "Copie creee")
+    @ApiResponse(responseCode = "404", description = "Mission introuvable", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public ResponseEntity<Mission> duplicate(@Parameter(description = "Identifiant de mission", example = "1") @PathVariable Long id) {
+        Mission created = service.duplicate(id);
+        URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
+            .path("/api/missions/{id}").buildAndExpand(created.getId()).toUri();
+        return ResponseEntity.created(location).body(created);
     }
 }

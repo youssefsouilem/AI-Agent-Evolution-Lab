@@ -6,6 +6,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import tn.esprit.mission.dto.EngineRequest;
 
 @Component
@@ -30,6 +34,28 @@ public class OrchestratorClient {
         var configured = builder.clone().baseUrl(baseUrl).requestFactory(factory);
         if (!token.isBlank()) configured.defaultHeader("Authorization", "Bearer " + token);
         return configured.build();
+    }
+    public JsonNode design(Map<String,Object> request) {
+        try { return client(90000).post().uri("/api/orchestrator/design").body(request).retrieve().body(JsonNode.class); }
+        catch (RestClientResponseException error) {
+            if(error.getStatusCode().value()==409) throw new ResponseStatusException(HttpStatus.CONFLICT,"Le moteur traite déjà une mission. Réessayez lorsque cette opération est terminée.");
+            String code="";
+            try {code=new com.fasterxml.jackson.databind.ObjectMapper().readTree(error.getResponseBodyAsString()).path("detail").path("code").asText();}
+            catch(Exception ignored) { }
+            String message=switch(code) {
+                case "ROUTER_PROVIDER_QUOTA" -> "Les crédits du fournisseur du routeur sont épuisés. Rechargez ce compte ou choisissez un autre fournisseur dans M1.";
+                case "ROUTER_RATE_LIMITED" -> "Le fournisseur du routeur limite les requêtes. Attendez avant de réessayer ou utilisez un autre modèle dans M1.";
+                case "ROUTER_AUTHENTICATION" -> "La clé du fournisseur du routeur a été refusée. Vérifiez la configuration du serveur M1.";
+                case "ROUTER_PROVIDER_NOT_CONFIGURED" -> "Le fournisseur du routeur n’a pas de clé configurée dans M1.";
+                case "ROUTER_MODEL_UNAVAILABLE" -> "Le modèle choisi pour le routeur n’est pas accessible dans M1.";
+                case "ROUTER_TIMEOUT" -> "Le routeur IA a dépassé son délai de réponse. Votre demande est conservée.";
+                case "ROUTER_OUTPUT_TRUNCATED" -> "Le plan a été interrompu par la limite de tokens du routeur. Augmentez cette limite dans sa version M1.";
+                case "ROUTER_INVALID_PLAN" -> "Le modèle a fourni un plan invalide malgré une correction automatique. Réessayez ; aucun agent n’a été créé.";
+                default -> "Le moteur n’a pas pu appeler le routeur M1. Vérifiez que son agent et sa version sont disponibles.";
+            };
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,message);
+        }
+        catch (RestClientException error) { throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Le moteur d’orchestration est injoignable ou son délai de réponse est dépassé. Vérifiez son démarrage."); }
     }
     public JsonNode generate(Map<String, Object> request) {
         try { return client(90000).post().uri("/api/orchestrator/generate").body(request).retrieve().body(JsonNode.class); }

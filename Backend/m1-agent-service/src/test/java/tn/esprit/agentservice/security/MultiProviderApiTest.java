@@ -360,7 +360,7 @@ class MultiProviderApiTest {
                 .andReturn().getResponse().getContentAsString();
 
         assertFalse(response.contains(SENTINEL));
-        assertTrue(lastBody.get().contains("\"max_tokens\":16"));
+        assertTrue(lastBody.get().contains("\"max_tokens\":512"));
         assertTrue(lastBody.get().contains("Réponds par OK."));
         assertFalse(audits.findAll().stream().skip(auditCount)
                 .anyMatch(audit -> audit.getDetails() != null && audit.getDetails().contains(SENTINEL)));

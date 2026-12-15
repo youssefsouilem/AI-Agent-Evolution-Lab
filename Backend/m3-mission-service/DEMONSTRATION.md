@@ -10,7 +10,7 @@ Le schéma est géré par JPA. Pour une ancienne base MySQL, le démarrage élar
 
 ## 2. Moteur Python
 
-Ouvrir un terminal dans `Backend/ai-services/langgraph-orchestrator` :
+Ouvrir un terminal dans `Backend/m3-mission-service/ai-engine` :
 
 ```powershell
 $env:M1_MODE='mock'

@@ -106,7 +106,7 @@ class OrchestrationBridgeTest {
                     "outputs", Map.of(ids.get(0), output, ids.get(2), output, ids.get(4), output))));
         });
         long mission = mapper.readTree(mvc.perform(post("/api/missions").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"name\":\"Condition\",\"objective\":\"Test\",\"selectionMode\":\"MANUAL\",\"maxAttempts\":2}"))
+            .content("{\"name\":\"Condition\",\"objective\":\"Exécuter un test\",\"selectionMode\":\"MANUAL\",\"maxAttempts\":2}"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
         mvc.perform(put("/api/missions/{id}/workflow", mission).contentType(MediaType.APPLICATION_JSON).content("""
             {"steps":[
@@ -136,7 +136,7 @@ class OrchestrationBridgeTest {
 
     private long launch() throws Exception {
         long mission = mapper.readTree(mvc.perform(post("/api/missions").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"name\":\"Bridge test\",\"objective\":\"Analyse\",\"selectionMode\":\"MANUAL\",\"maxAttempts\":2}"))
+            .content("{\"name\":\"Bridge test\",\"objective\":\"Analyser les données\",\"selectionMode\":\"MANUAL\",\"maxAttempts\":2}"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
         mvc.perform(put("/api/missions/{id}/workflow", mission).contentType(MediaType.APPLICATION_JSON).content("""
             {"steps":[{"name":"Analyse","stepOrder":0,"nodeType":"AGENT","agentId":"1","agentVersionId":"11","instruction":"Analyser","maxRetries":2}],"edges":[]}

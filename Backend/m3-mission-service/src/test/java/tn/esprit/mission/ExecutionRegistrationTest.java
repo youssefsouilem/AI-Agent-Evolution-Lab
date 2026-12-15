@@ -49,6 +49,9 @@ class ExecutionRegistrationTest {
         mvc.perform(get("/api/missions/{id}/executions", missionId))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(executionId));
         mvc.perform(post("/api/missions/{id}/execute", missionId)).andExpect(status().isConflict());
+        mvc.perform(delete("/api/missions/{id}", missionId)).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.title").value("Conflict"))
+            .andExpect(jsonPath("$.status").value(409));
         assertEquals(2, jdbc.queryForObject(
             "select count(*) from mission_step_executions where mission_execution_id = ?", Integer.class, executionId));
         mvc.perform(put("/api/missions/{id}/workflow", missionId).contentType(MediaType.APPLICATION_JSON).content(graph))
@@ -96,9 +99,36 @@ class ExecutionRegistrationTest {
     }
 
     private long createMission() throws Exception {
+        return createMission("Exécuter le test de mission");
+    }
+
+    @Test void changingObjectiveRequiresWorkflowReviewIncludingOnDuplicate() throws Exception {
+        long id=createMission();saveWorkflow(id,graph());
+        mvc.perform(put("/api/missions/{id}",id).contentType(MediaType.APPLICATION_JSON).content("""
+            {"name":"Objectif modifié","objective":"Calculer 2+3","selectionMode":"MANUAL","maxAttempts":3}
+            """)).andExpect(status().isOk());
+        mvc.perform(post("/api/missions/{id}/execute",id)).andExpect(status().isBadRequest());
+        assertEquals(0,jdbc.queryForObject("select count(*) from mission_executions where mission_id = ?",Integer.class,id));
+        long copy=mapper.readTree(mvc.perform(post("/api/missions/{id}/duplicate",id)).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString()).path("id").asLong();
+        mvc.perform(post("/api/missions/{id}/execute",copy)).andExpect(status().isBadRequest());
+        saveWorkflow(id,graph());
+        mvc.perform(post("/api/missions/{id}/execute",id)).andExpect(status().isAccepted());
+    }
+
+    @Test void undefinedOrIncompleteObjectivesCannotRegisterAnExecution() throws Exception {
+        for(String objective:List.of("Mission à définir","du","dddd","calculer")) {
+            long id=createMission(objective);saveWorkflow(id,graph());
+            mvc.perform(post("/api/missions/{id}/execute",id)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message",org.hamcrest.Matchers.containsString("objectif")));
+            assertEquals(0,jdbc.queryForObject("select count(*) from mission_executions where mission_id = ?",Integer.class,id));
+        }
+    }
+
+    private long createMission(String objective) throws Exception {
         return mapper.readTree(mvc.perform(post("/api/missions").contentType(MediaType.APPLICATION_JSON).content("""
-            {"name":"Exécution test","objective":"Test","selectionMode":"MANUAL","maxAttempts":3}
-            """)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+            {"name":"Exécution test","objective":"%s","selectionMode":"MANUAL","maxAttempts":3}
+            """.formatted(objective))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
     }
 
     private void saveWorkflow(long id, String graph) throws Exception {

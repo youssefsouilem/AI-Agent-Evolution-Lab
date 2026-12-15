@@ -55,6 +55,10 @@ public class MissionExecutionService {
     public MissionExecution create(Long missionId) {
         // Lock the mission until commit to serialize duplicate launches and workflow edits.
         var mission = missions.getForUpdate(missionId);
+        MissionService.requireObjective(mission.getObjective());
+        if(mission.getWorkflowObjective()==null || !mission.getObjective().trim().equals(mission.getWorkflowObjective().trim())) {
+            throw new IllegalArgumentException("L’objectif a changé ou ce workflow doit être revu. Vérifiez les agents et leurs instructions dans Studio, puis enregistrez le workflow avant Run.");
+        }
         if (executions.existsByMissionIdAndStatusIn(
             missionId, List.of(ExecutionStatus.PENDING, ExecutionStatus.RUNNING, ExecutionStatus.PAUSED, ExecutionStatus.RECOVERY_REQUIRED)
         )) {

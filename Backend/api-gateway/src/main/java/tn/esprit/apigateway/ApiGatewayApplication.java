@@ -1,0 +1,65 @@
+package tn.esprit.apigateway;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
+import org.springframework.cloud.gateway.route.RouteLocator;
+import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder;
+import org.springframework.context.annotation.Bean;
+
+@EnableDiscoveryClient
+@SpringBootApplication
+public class ApiGatewayApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(ApiGatewayApplication.class, args);
+    }
+
+    @Bean
+    public RouteLocator gatewayRoutes(RouteLocatorBuilder builder) {
+        return builder.routes()
+                // M1 - Agents
+                .route("m1-agent", r -> r.path("/api/agents", "/api/agents/**")
+                        .uri("lb://agent-service"))
+                // M2 - Sécurité MCP (outils)
+                .route("m2-mcp-security", r -> r.path("/api/tools", "/api/tools/**")
+                        .uri("lb://m2-mcp-security-service"))
+                // M3 - Missions
+                .route("m3-mission", r -> r.path("/api/missions", "/api/missions/**")
+                        .uri("lb://m3-mission-service"))
+                // M4 - Benchmarks
+                .route("m4-benchmark", r -> r.path("/api/benchmarks", "/api/benchmarks/**")
+                        .uri("lb://m4-benchmark-service"))
+                // M5 - Optimisation
+                .route("m5-optimization", r -> r.path("/api/optimizations", "/api/optimizations/**")
+                        .uri("lb://m5-optimization-service"))
+                // M6 - Anomalies
+                .route("AnomalyDetection", r -> r.path("/api/anomalies", "/api/anomalies/**")
+                        .uri("lb://AnomalyDetection"))
+                // M7 - Journal des événements
+                .route("m7-event-logging", r -> r.path("/api/events", "/api/events/**")
+                        .uri("http://localhost:8087"))   // M7 is not a Eureka client
+
+                // Swagger: OpenAPI docs of each service, read through the gateway
+                // (/docs/m1 -> agent-service /v3/api-docs). PreserveHostHeader makes the
+                // services advertise http://localhost:8089 as server URL, so "Try it out"
+                // goes through the gateway too.
+                .route("docs-m1", r -> r.path("/docs/m1")
+                        .filters(f -> f.setPath("/v3/api-docs").preserveHostHeader())
+                        .uri("lb://agent-service"))
+                .route("docs-m3", r -> r.path("/docs/m3")
+                        .filters(f -> f.setPath("/v3/api-docs").preserveHostHeader())
+                        .uri("lb://m3-mission-service"))
+                .route("docs-m4", r -> r.path("/docs/m4")
+                        .filters(f -> f.setPath("/v3/api-docs").preserveHostHeader())
+                        .uri("lb://m4-benchmark-service"))
+                .route("docs-m5", r -> r.path("/docs/m5")
+                        .filters(f -> f.setPath("/v3/api-docs").preserveHostHeader())
+                        .uri("lb://m5-optimization-service"))
+                .route("docs-m6", r -> r.path("/docs/m6")
+                        .filters(f -> f.setPath("/v3/api-docs").preserveHostHeader())
+                        .uri("lb://AnomalyDetection"))
+                .build();
+    }
+
+}

@@ -16,6 +16,14 @@ import java.util.concurrent.TimeoutException;
 public class LlmFailureClassifier {
     public Failure classify(Throwable failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof OpenAiCompatibleLlmGateway.ProviderHttpException provider && provider.errorCode()!=null) {
+                String message=switch(provider.errorCode()) {
+                    case "PROVIDER_QUOTA_EXCEEDED" -> "Les crédits du compte fournisseur sont épuisés. Rechargez ce compte ou choisissez un autre fournisseur.";
+                    case "OUTPUT_TRUNCATED" -> "Le modèle a épuisé la limite de tokens avant de répondre. Augmentez Max tokens dans la configuration.";
+                    default -> "Le modèle a renvoyé une réponse vide. Réessayez ou choisissez un autre modèle.";
+                };
+                return new Failure(provider.errorCode(),HttpStatus.BAD_GATEWAY,message);
+            }
             if (cause instanceof ProviderNotConfiguredException) {
                 return new Failure("PROVIDER_NOT_CONFIGURED", HttpStatus.BAD_GATEWAY,
                         "Le fournisseur du modèle n'est pas configuré.");

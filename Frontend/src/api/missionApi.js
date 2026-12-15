@@ -19,7 +19,10 @@ async function request(path, options = {}) {
     } catch {
       /* Non-JSON error response. */
     }
-    const error = new Error(`Erreur ${response.status}: ${message}`);
+    if (response.status === 403 && message.includes('Invalid CORS request')) {
+      message = 'La connexion à M3 est refusée pour cette adresse du frontend. Redémarrez M3 avec la configuration CORS mise à jour.';
+    }
+    const error = new Error(message.startsWith('La connexion à M3') ? message : `Erreur ${response.status}: ${message}`);
     error.status = response.status;
     throw error;
   }
@@ -118,6 +121,8 @@ export async function generateWorkflow(missionId, instruction) {
       signal: AbortSignal.timeout(90000)
     });
   } catch (error) {
+    if (error.status === 400 && /AI_ROUTER|M1_ENABLED/.test(error.message))
+      throw new Error('La génération automatique n’est pas configurée sur le serveur. Contactez l’administrateur ou utilisez un modèle de mission.');
     if ([404, 405].includes(error.status))
       throw new Error(
         'La génération IA est indisponible sur le backend actuellement démarré. Redémarrez sa dernière version et configurez M1 et l’AI Router. Vous pouvez utiliser un modèle de mission en attendant.'
@@ -131,4 +136,15 @@ export async function generateWorkflow(missionId, instruction) {
 }
 export function evaluateExecution(executionId) {
   return request(`/api/executions/${executionId}/evaluate`, { method: 'POST' });
+}
+
+export function proposeAutomaticWorkflow(missionId, instruction, canvas, history = []) {
+  return request(`/api/missions/${missionId}/proposals`, {
+    method: 'POST', body: JSON.stringify({ instruction, canvas, history }), signal: AbortSignal.timeout(90000)
+  });
+}
+export function applyAutomaticWorkflow(missionId, proposalId) {
+  return request(`/api/missions/${missionId}/proposals/${proposalId}/apply`, {
+    method: 'POST', signal: AbortSignal.timeout(60000)
+  });
 }

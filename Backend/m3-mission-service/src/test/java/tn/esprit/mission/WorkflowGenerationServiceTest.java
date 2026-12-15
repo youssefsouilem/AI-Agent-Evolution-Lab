@@ -27,7 +27,7 @@ class WorkflowGenerationServiceTest {
     when(client.enabled()).thenReturn(true);
     when(catalogue.getAgents()).thenReturn(
       List.of(
-        new AgentResponse(
+        new AgentDTO(
           1L,
           "Router",
           "",

@@ -41,6 +41,21 @@ export default function StepInspector({
               }
             />
           </label>
+          {selectedNode.type === 'startNode' && <>
+            <label className="m3-inspector-label">Consigne initiale
+              <textarea className="field" rows={4} maxLength={4000} value={d.instruction || ''} onChange={e => onUpdate(selectedNode.id, { instruction: e.target.value })} placeholder="Objectif et consignes communes aux agents" />
+            </label>
+            <label className="m3-inspector-label">Données initiales
+              <textarea className="field" rows={5} value={d.inputMapping || ''} onChange={e => onUpdate(selectedNode.id, { inputMapping: e.target.value })} placeholder="Texte ou JSON transmis aux étapes du workflow" />
+            </label>
+            <p className="muted">Ces données seront transmises aux agents lors de l’exécution.</p>
+          </>}
+          {selectedNode.type === 'endNode' && <>
+            <label className="m3-inspector-label">Format de la réponse finale
+              <textarea className="field" rows={5} maxLength={1000} value={d.expectedOutput || ''} onChange={e => onUpdate(selectedNode.id, { expectedOutput: e.target.value })} placeholder="Ex. Une synthèse en français avec trois points clés" />
+            </label>
+            <p className="muted">Reliez un agent ou un LLM à cette sortie. Le format est transmis à cet agent ; son résultat est conservé comme réponse candidate, puis soumis au contrôle M6.</p>
+          </>}
           {selectedNode.type === 'conditionNode' && (
             <>
               <label className="m3-inspector-label">
@@ -137,7 +152,9 @@ export default function StepInspector({
         </div>
       </div>
     );
-  const agent = mockAgents.find((a) => a.id === d.agentId);
+  const isLLM = d.role === 'LLM';
+  const models = mockAgents.filter(a => a.status === 'ACTIVE').flatMap(a => a.versions.filter(v => v.active).map(v => ({ agent: a, version: v, key: `${a.id}:${v.id}` })));
+  const agent = mockAgents.find((a) => String(a.id) === String(d.agentId));
   const field = (label, key, kind = 'input') => (
     <label className="m3-inspector-label" key={key}>
       {label}
@@ -180,7 +197,7 @@ export default function StepInspector({
     <div className="m3-inspector">
       <div className="panel-head">
         <div>
-          <strong>Configuration de l'étape</strong>
+          <strong>{isLLM ? 'Configuration du LLM' : "Configuration de l'étape"}</strong>
           <small>Catalogue fourni par M3</small>
         </div>
         <button className="icon-button" onClick={onClose}>
@@ -189,13 +206,31 @@ export default function StepInspector({
       </div>
       <div className="m3-inspector-fields">
         {field('Nom de l’étape', 'label')}
+        <label className="m3-inspector-label">Type de bloc
+          <select className="field" value={isLLM ? 'llm' : 'agent'} onChange={e => onUpdate(selectedNode.id, { role: e.target.value === 'llm' ? 'LLM' : (agent?.name || '') })}>
+            <option value="agent">Agent M1</option><option value="llm">LLM via M1</option>
+          </select>
+        </label>
+        {isLLM ? <>
+          <label className="m3-inspector-label">Modèle LLM
+            <select className="field" value={d.agentId && d.agentVersionId ? `${d.agentId}:${d.agentVersionId}` : ''} onChange={e => {
+              const choice = models.find(model => model.key === e.target.value);
+              if (choice) onUpdate(selectedNode.id, { agentId: choice.agent.id, agentVersionId: choice.version.id, role: 'LLM' });
+            }}>
+              <option value="">Choisir un modèle configuré dans M1</option>
+              {d.agentId && d.agentVersionId && !models.some(m => m.key === `${d.agentId}:${d.agentVersionId}`) && <option value={`${d.agentId}:${d.agentVersionId}`}>Version indisponible : {d.agentVersionId}</option>}
+              {models.map(model => <option key={model.key} value={model.key}>{model.version.model} · {model.agent.name} · v{model.version.versionNumber}</option>)}
+            </select>
+          </label>
+          <p className="m3-inspector-quiet">L’appel utilise la version M1 sélectionnée et sa configuration. Les clés API et les outils restent gérés dans M1.</p>
+        </> : <>
         <label className="m3-inspector-label">
           Agent M1
           <select
             className="field"
             value={d.agentId}
             onChange={(e) => {
-              const a = mockAgents.find((v) => v.id === e.target.value);
+              const a = mockAgents.find((v) => String(v.id) === e.target.value);
               if (!a) return;
               onUpdate(selectedNode.id, {
                 agentId: a.id,
@@ -209,9 +244,6 @@ export default function StepInspector({
               <option value={d.agentId}>Agent absent : {d.agentId}</option>
             )}
             {mockAgents
-              .filter(
-                (a) => a.status === 'ACTIVE' && a.versions.some((v) => v.active)
-              )
               .map((a) => (
                 <option value={a.id} key={a.id}>
                   {a.name}
@@ -219,6 +251,12 @@ export default function StepInspector({
               ))}
           </select>
         </label>
+        {agent && (agent.status !== 'ACTIVE' || !agent.versions.some(v => v.active)) && (
+          <p role="status" className="m3-inspector-quiet">
+            À configurer dans M1 : activez cet agent et créez ou activez une version.
+            Vous pouvez préparer son instruction ici ; il ne peut pas encore être exécuté.
+          </p>
+        )}
         <div className="m3-inspector-quiet">
           {loading
             ? 'Chargement…'
@@ -236,7 +274,7 @@ export default function StepInspector({
             <option value="">Choisir une version</option>
             {d.agentVersionId &&
               !agent?.versions.some(
-                (v) => v.id === String(d.agentVersionId) && v.active
+                (v) => String(v.id) === String(d.agentVersionId) && v.active
               ) && (
                 <option value={d.agentVersionId}>
                   Version indisponible : {d.agentVersionId}
@@ -251,7 +289,8 @@ export default function StepInspector({
               ))}
           </select>
         </label>
-        {field('Rôle de l’agent', 'role')}
+        </>}
+        {!isLLM && field('Rôle de l’agent', 'role')}
         {field('Instruction de la tâche', 'instruction', 'textarea')}
         {field('Données d’entrée', 'inputMapping', 'textarea')}
         {field('Sortie attendue', 'expectedOutput', 'textarea')}

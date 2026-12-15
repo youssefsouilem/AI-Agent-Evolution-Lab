@@ -33,6 +33,16 @@ class WorkflowPersistenceTest {
     @Autowired
     OrchestrationSettingsService settings;
 
+    @Test void workflowAndActualObjectiveSurviveDatabaseReloadTogether() {
+        var mission=missions.create(new MissionRequest("Calcul","Mission à définir",SelectionMode.AUTOMATIC_AI,1,"test"));
+        var agent=new StepRequest("Addition",0,NodeType.AGENT,"1","11","Calcule 12+8",null,null,0.0,0.0,1,null,null,null,null,"Calculateur");
+        workflows.replace(mission.getId(),new WorkflowRequest(List.of(agent),List.of()),"Calcule 12+8 et retourne le nombre.");
+        entityManager.flush();entityManager.clear();
+        assertEquals("Calcule 12+8 et retourne le nombre.",missions.get(mission.getId()).getObjective());
+        assertEquals("Calcule 12+8 et retourne le nombre.",missions.get(mission.getId()).getWorkflowObjective());
+        assertEquals(1,workflows.get(mission.getId()).steps().size());
+    }
+
     @Test
     void configurationSurvivesDatabaseReloadAndDuplication() {
         settings.save(new OrchestrationSettingsDto(4, 300, 30, 30, 2, true));

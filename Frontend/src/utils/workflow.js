@@ -34,12 +34,13 @@ export function makeNode(
   agentId,
   index,
   position = { x: 100 + index * 300, y: 180 },
-  catalogue = mockAgents
+  catalogue = mockAgents,
+  { allowDraft = false } = {}
 ) {
   const agent = catalogue.find((a) => String(a.id) === String(agentId));
   if (!agent) throw new Error('Agent indisponible dans le catalogue.');
   const version = agent.versions?.find(v => v.active);
-  if (agent.versions && (!version || agent.status !== 'ACTIVE')) throw new Error('Agent sans version active.');
+  if (!allowDraft && agent.versions && (!version || agent.status !== 'ACTIVE')) throw new Error('Agent sans version active.');
   return {
     id: `node-${index}`,
     type: 'agentNode',
@@ -48,8 +49,8 @@ export function makeNode(
       agentId: agent.id,
       agentVersionId: version?.id,
       label: agent.name,
-      role: agent.role,
-      instruction: `Effectuer l’étape ${index + 1} : ${agent.role.toLowerCase()}.`,
+      role: agent.role || agent.name,
+      instruction: `Effectuer l’étape ${index + 1} : ${(agent.role || agent.name).toLowerCase()}.`,
       order: index + 1
     }
   };
