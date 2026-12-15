@@ -87,6 +87,18 @@ export function AuthProvider({ children }) {
     refreshProfile()
   }, [refreshProfile])
 
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') refreshProfile()
+    }
+    window.addEventListener('focus', refreshWhenVisible)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    return () => {
+      window.removeEventListener('focus', refreshWhenVisible)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+    }
+  }, [refreshProfile])
+
   const setRole = (newRole) => {
     const validRole = newRole === 'ADMIN' ? 'ADMIN' : 'USER'
     setRoleState(validRole)

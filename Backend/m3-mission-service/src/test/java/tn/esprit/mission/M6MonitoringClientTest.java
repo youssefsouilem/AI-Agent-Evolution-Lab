@@ -1,109 +1,114 @@
 package tn.esprit.mission;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sun.net.httpserver.HttpServer;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
-import java.util.concurrent.atomic.AtomicReference;
-import org.junit.jupiter.api.Test;
-import org.springframework.web.client.RestClient;
-import tn.esprit.mission.dto.MonitoringMetricsRequest;
-import tn.esprit.mission.enums.AnomalySeverity;
-import tn.esprit.mission.exception.MonitoringContractException;
-import tn.esprit.mission.exception.MonitoringUnavailableException;
-import tn.esprit.mission.service.M6MonitoringClient;
-import tn.esprit.mission.service.MonitoringService;
-
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+import feign.FeignException;
+import feign.Request;
+import feign.Response;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import tn.esprit.mission.client.M6Client;
+import tn.esprit.mission.dto.*;
+import tn.esprit.mission.entity.*;
+import tn.esprit.mission.enums.*;
+import tn.esprit.mission.exception.*;
+import tn.esprit.mission.repository.*;
+import tn.esprit.mission.service.M6MonitoringClient;
 
 class M6MonitoringClientTest {
+    M6Client api = mock(M6Client.class);
+    MissionExecutionRepository executions = mock(MissionExecutionRepository.class);
+    MissionStepExecutionRepository runs = mock(MissionStepExecutionRepository.class);
+    MissionStepRepository steps = mock(MissionStepRepository.class);
+    M6MonitoringClient client = new M6MonitoringClient(api, executions, runs, steps);
+    MonitoringMetricsRequest metrics = new MonitoringMetricsRequest(31L, 999999L, 999999L, 10, "COMPLETED");
+    MissionExecution execution = new MissionExecution();
+    MissionStep step = new MissionStep();
+    MissionStepExecution run = new MissionStepExecution();
 
-    private final ObjectMapper mapper = new ObjectMapper();
-    private final MonitoringMetricsRequest metrics = new MonitoringMetricsRequest(31L, 2400L, 850L, 2, "COMPLETED");
-
-    @Test
-    void sendsMeasuredMetricsAndPreservesRealBlockingDecision() throws Exception {
-        var received = new AtomicReference<String>();
-        var method = new AtomicReference<String>();
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/custom/detect", exchange -> {
-            received.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-            method.set(exchange.getRequestMethod());
-            byte[] body = """
-                {"anomalyDetected":true,"severity":"CRITICAL","reason":"EXECUTION_FAILURE","blocking":true}
-                """.getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, body.length);
-            try (var output = exchange.getResponseBody()) { output.write(body); }
-        });
-        server.start();
-        try {
-            var service = new MonitoringService(client(server, "/custom/detect", 1000), mapper, true, AnomalySeverity.NORMAL);
-            var result = service.check(metrics);
-            assertEquals("POST", method.get());
-            assertEquals(mapper.readTree(mapper.writeValueAsString(metrics)), mapper.readTree(received.get()));
-            assertEquals("M6", result.source());
-            assertFalse(result.simulated());
-            assertTrue(result.blocking());
-            assertEquals(AnomalySeverity.CRITICAL, result.severity());
-            assertEquals("EXECUTION_FAILURE", result.reason());
-        } finally { server.stop(0); }
+    @BeforeEach void prepare() {
+        execution.setId(31L); execution.setMetricsSource("MEASURED"); execution.setStatus(ExecutionStatus.COMPLETED);
+        when(executions.findById(31L)).thenReturn(Optional.of(execution));
+        step.setId(8L); step.setNodeType(NodeType.AGENT); step.setAgentId("5"); step.setAgentVersionId("51");
+        when(steps.findById(8L)).thenReturn(Optional.of(step));
+        run.setMissionStepId(8L); run.setMissionExecutionId(31L); run.setStatus(ExecutionStatus.COMPLETED);
+        run.setStartedAt(Instant.parse("2026-12-15T00:00:00Z")); run.setFinishedAt(run.getStartedAt().plusMillis(2400));
+        run.setTokensUsed(850L); run.setAttemptNumber(2);
+        when(runs.findByMissionExecutionId(31L)).thenReturn(List.of(run));
+        when(api.check(any())).thenReturn(new M6CheckResponse(1L,31L,5L,51L,false,"NONE","NONE",false,"RULE"));
     }
 
-    @Test
-    void upstreamFailureNeverFallsBackToNormalFixture() throws Exception {
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/api/anomalies/detect", exchange -> {
-            exchange.sendResponseHeaders(503, -1);
-            exchange.close();
-        });
-        server.start();
-        try {
-            var service = new MonitoringService(client(server, "/api/anomalies/detect", 1000), mapper, true, AnomalySeverity.NORMAL);
-            assertThrows(MonitoringUnavailableException.class, () -> service.check(metrics));
-        } finally { server.stop(0); }
+    @Test void mapsActualDatabaseMetricsAndNormalSeverityWithoutTrustingBrowserTotals() {
+        var result = client.detect(metrics);
+        var capture = ArgumentCaptor.forClass(M6CheckRequest.class); verify(api).check(capture.capture());
+        assertEquals(new M6CheckRequest(31L,5L,51L,2400L,850,1,"SUCCESS",null),capture.getValue());
+        assertEquals(AnomalySeverity.NORMAL,result.severity()); assertEquals("RULE",result.assessmentSource());
+        assertEquals(1,result.checkedAgents()); assertFalse(result.blocking());
     }
 
-    @Test
-    void missingBlockingOrUnknownSeverityIsRejected() throws Exception {
-        var body = new AtomicReference<String>();
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/api/anomalies/detect", exchange -> {
-            byte[] bytes = body.get().getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, bytes.length);
-            try (var output = exchange.getResponseBody()) { output.write(bytes); }
-        });
-        server.start();
-        try {
-            var client = client(server, "/api/anomalies/detect", 1000);
-            for (String invalid : new String[] {
-                "{\"anomalyDetected\":false,\"severity\":\"NORMAL\"}",
-                "{\"anomalyDetected\":false,\"severity\":\"UNKNOWN\",\"blocking\":false}",
-                "{}", "invalid-json"
-            }) {
-                body.set(invalid);
-                assertThrows(MonitoringContractException.class, () -> client.detect(metrics));
-            }
-        } finally { server.stop(0); }
+    @Test void preservesBlockingAndEngineSource() {
+        when(api.check(any())).thenReturn(new M6CheckResponse(1L,31L,5L,51L,true,"CRITICAL","EXCESSIVE_RETRIES",true,"RULE"));
+        var result = client.detect(metrics); assertTrue(result.blocking()); assertEquals(AnomalySeverity.CRITICAL,result.severity());
+        when(api.check(any())).thenReturn(new M6CheckResponse(2L,31L,5L,51L,false,"NONE","NONE",false,"ISOLATION_FOREST"));
+        assertEquals("ISOLATION_FOREST",client.detect(metrics).assessmentSource());
     }
 
-    @Test
-    void slowServiceTimesOutWithoutInventingDiagnosis() throws Exception {
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/api/anomalies/detect", exchange -> {
-            try { Thread.sleep(500); } catch (InterruptedException exception) { Thread.currentThread().interrupt(); }
-            exchange.close();
-        });
-        server.start();
-        try {
-            assertThrows(MonitoringUnavailableException.class,
-                () -> client(server, "/api/anomalies/detect", 50).detect(metrics));
-        } finally { server.stop(0); }
+    @Test void mapsFailedStatusAndDoesNotCountFirstAttemptAsRetry() {
+        execution.setStatus(ExecutionStatus.FAILED); run.setStatus(ExecutionStatus.FAILED); run.setAttemptNumber(1);
+        client.detect(metrics); var capture=ArgumentCaptor.forClass(M6CheckRequest.class); verify(api).check(capture.capture());
+        assertEquals("FAILED",capture.getValue().executionStatus()); assertEquals(0,capture.getValue().retryCount());
     }
 
-    private M6MonitoringClient client(HttpServer server, String path, int readTimeout) {
-        return new M6MonitoringClient(RestClient.builder(),
-            "http://127.0.0.1:" + server.getAddress().getPort(), path, 1000, readTimeout);
+    @Test void ignoresSkippedAndControlStepsAndChecksEveryExecutedAgent() {
+        var skipped=new MissionStepExecution(); skipped.setMissionStepId(8L); skipped.setStatus(ExecutionStatus.SKIPPED);
+        var control=new MissionStep(); control.setId(9L); control.setNodeType(NodeType.CONDITION);
+        when(steps.findById(9L)).thenReturn(Optional.of(control));
+        var decision=new MissionStepExecution(); decision.setMissionStepId(9L);
+        when(runs.findByMissionExecutionId(31L)).thenReturn(List.of(run,skipped,decision));
+        assertEquals(1,client.detect(metrics).checkedAgents()); verify(api,times(1)).check(any());
+    }
+
+    @Test void aggregatesStrongestDecisionAcrossAgents() {
+        var other=new MissionStep(); other.setId(10L);other.setNodeType(NodeType.AGENT);other.setAgentId("6");other.setAgentVersionId("61");
+        when(steps.findById(10L)).thenReturn(Optional.of(other));
+        var second=new MissionStepExecution(); second.setMissionStepId(10L);second.setStatus(ExecutionStatus.COMPLETED);
+        second.setStartedAt(run.getStartedAt());second.setFinishedAt(run.getFinishedAt());second.setTokensUsed(50L);second.setAttemptNumber(1);
+        when(runs.findByMissionExecutionId(31L)).thenReturn(List.of(run,second));
+        when(api.check(any())).thenAnswer(call -> {M6CheckRequest r=call.getArgument(0);
+            return r.agentId()==5 ? new M6CheckResponse(1L,31L,5L,51L,false,"NONE","NONE",false,"ISOLATION_FOREST")
+                : new M6CheckResponse(2L,31L,6L,61L,true,"CRITICAL","EXECUTION_FAILURE",true,"RULE");});
+        var result=client.detect(metrics);assertTrue(result.blocking());assertEquals(2,result.checkedAgents());assertEquals("MIXED",result.assessmentSource());
+    }
+
+    @Test void rejectsIncompleteUnrelatedOrUnknownDiagnostics() {
+        for(var bad:List.of(new M6CheckResponse(1L,32L,5L,51L,false,"NONE","NONE",false,"RULE"),
+            new M6CheckResponse(1L,31L,6L,51L,false,"NONE","NONE",false,"RULE"),
+            new M6CheckResponse(1L,31L,5L,51L,false,"NORMAL","NONE",false,"RULE"),
+            new M6CheckResponse(1L,31L,5L,51L,false,"NONE","NONE",null,"RULE"),
+            new M6CheckResponse(1L,31L,5L,51L,false,"NONE","NONE",false,"UNKNOWN"))) {
+            when(api.check(any())).thenReturn(bad);assertThrows(MonitoringContractException.class,()->client.detect(metrics));
+        }
+    }
+
+    @Test void rejectsSimulationMissingMetricsAndOverflowBeforeAnyRemoteCall() {
+        execution.setMetricsSource("SIMULATED");assertThrows(MonitoringContractException.class,()->client.detect(metrics));
+        execution.setMetricsSource("MEASURED");run.setTokensUsed(null);assertThrows(MonitoringContractException.class,()->client.detect(metrics));
+        run.setTokensUsed(Long.MAX_VALUE);assertThrows(MonitoringContractException.class,()->client.detect(metrics));verifyNoInteractions(api);
+    }
+
+    @Test void serviceFailureNeverBecomesANormalDiagnosis() {
+        var request=Request.create(Request.HttpMethod.POST,"http://localhost/api/anomaly-checks",Map.of(),null,StandardCharsets.UTF_8,null);
+        for(int status:new int[]{400,503}) {
+            doThrow(FeignException.errorStatus("check",Response.builder().status(status).reason("failure").request(request).build())).when(api).check(any());
+            if(status==400) assertThrows(MonitoringContractException.class,()->client.detect(metrics));
+            else assertThrows(MonitoringUnavailableException.class,()->client.detect(metrics));
+        }
     }
 }
