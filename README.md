@@ -19,7 +19,7 @@ and supervise AI agents.
 
 ## Architecture
  
-![Architecture](Documentation/Diagrams/Architecture global.png)
+![Architecture](Documentation/Diagrams/architecture.png)
  
 **Stack:** Spring Boot microservices · React · REST / OpenFeign · RabbitMQ · Keycloak · Eureka · Config Server · API Gateway · Docker Compose
  
@@ -46,14 +46,14 @@ and supervise AI agents.
 
 ## Team & responsibilities
  
-| Member | Service | Responsibility | GitHub |
+| Member | Service | Responsibility  |
 |---|---|---|---|
-| Ouday Chebbi | M1: Agents | Create, configure, version and run agents | @github-user-1 |
-| Anaghim Dareaoui | M2: MCP & Security | Tools, permissions, access control and refusals | @github-user-2 |
-| Souleima Belghith | M3: Missions | Missions, AI Router, LangGraph orchestration, final decision | @github-user-3 |
-| Maram Ben Rhim | M4: Benchmark & Safety | Test sets, evaluation runs, reproducible scores | @github-user-4 |
-| Roua Ouerfelli | M5: Optuna Optimization | Candidate configurations, studies, trials, best configuration | @github-user-5 |
-| Youssef Souilem | M6: Anomaly Detection | Execution metrics analysis, severity, pre-answer diagnostic | @github-user-6 |
+| Ouday Chebbi | M1: Agents | Create, configure, version and run agents | 
+| Anaghim Dareaoui | M2: MCP & Security | Tools, permissions, access control and refusals |
+| Souleima Belghith | M3: Missions | Missions, AI Router, LangGraph orchestration, final decision | 
+| Maram Ben Rhim | M4: Benchmark & Safety | Test sets, evaluation runs, reproducible scores | 
+| Roua Ouerfelli | M5: Optuna Optimization | Candidate configurations, studies, trials, best configuration |
+| Youssef Souilem | M6: Anomaly Detection | Execution metrics analysis, severity, pre-answer diagnostic | 
 | Common (owner: [name]) | M7: Event Logging | RabbitMQ consumer, MongoDB storage, event history | @github-owner |
  
 ## Services, ports and databases
@@ -179,10 +179,3 @@ Each service folder contains its own `README.md` (endpoints, database, how to ru
  
 ## Contributing
 See CONTRIBUTING.md
-
-## Shared development folders
-
-- `Backend/ai-services/`: one named folder per Python/AI service; [conventions](Backend/ai-services/README.md).
-- `Infrastructure/`: shared infrastructure plus additive service-specific Compose files; [setup](Infrastructure/README.md).
-- `docs/`: developer guides by service; [index](docs/README.md), [M3 guide](docs/m3/README.md).
-- `Documentation/`: existing reports, presentations and diagrams.

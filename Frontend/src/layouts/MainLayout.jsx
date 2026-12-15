@@ -268,6 +268,13 @@ export default function MainLayout() {
                     <span>Vérifications</span>
                   </NavLink>
                   <NavLink
+                    to="/monitoring/engine"
+                    onClick={() => setMobileOpen(false)}
+                    className={({ isActive }) => (isActive ? 'active' : '')}
+                  >
+                    <span>Console du moteur</span>
+                  </NavLink>
+                  <NavLink
                     to="/monitoring/alerts"
                     onClick={() => setMobileOpen(false)}
                     className={({ isActive }) => (isActive ? 'active' : '')}

@@ -20,6 +20,7 @@ import ChecksPage from './pages/anomaly-monitoring/ChecksPage'
 import CheckDetailPage from './pages/anomaly-monitoring/CheckDetailPage'
 import AlertsPage from './pages/anomaly-monitoring/AlertsPage'
 import ModelsPage from './pages/anomaly-monitoring/ModelsPage'
+import EnginePage from './pages/anomaly-monitoring/EnginePage'
 import AgentsListPage from './pages/agent-management/AgentsListPage'
 import NewAgentPage from './pages/agent-management/NewAgentPage'
 import AgentEditorPage from './pages/agent-management/AgentEditorPage'
@@ -45,6 +46,7 @@ export default function App() {
             <Route path="/monitoring/checks/:id" element={<CheckDetailPage />} />
             <Route path="/monitoring/alerts" element={<AlertsPage />} />
             <Route path="/monitoring/models" element={<ModelsPage />} />
+            <Route path="/monitoring/engine" element={<EnginePage />} />
 
             {/* Agent Management M1 */}
             <Route path="/agents" element={<AgentsListPage />} />
