@@ -114,7 +114,7 @@ public class BenchmarkService {
         if (b.status == BenchmarkStatus.DRAFT) {
             b.status = BenchmarkStatus.READY;
         }
-        benchmarks.saveAndFlush(b);
+        benchmarks.flush(); // enregistre le nouveau défi : son id est rempli sur le même objet
         return ChallengeView.from(c);
     }
 

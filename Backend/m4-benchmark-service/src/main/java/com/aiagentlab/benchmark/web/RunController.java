@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import com.aiagentlab.benchmark.domain.RunStatus;
 import com.aiagentlab.benchmark.service.RunService;
+import com.aiagentlab.benchmark.service.SafetyService;
 import com.aiagentlab.benchmark.web.dto.EvaluationView;
 import com.aiagentlab.benchmark.web.dto.RunView;
 import com.aiagentlab.benchmark.web.dto.StartRunRequest;
@@ -30,15 +31,22 @@ public class RunController {
 
     private final RunService runs;
 
-    public RunController(RunService runs) {
+    private final SafetyService safety;
+
+    public RunController(RunService runs, SafetyService safety) {
         this.runs = runs;
+        this.safety = safety;
     }
 
     @Operation(summary = "Lancer une manche")
     @PostMapping("/benchmarks/runs")
     public ResponseEntity<Map<String, Long>> start(@Valid @RequestBody StartRunRequest body,
             @RequestHeader(value = Roles.HEADER_USER, defaultValue = "anonyme") String user) {
-        RunView run = runs.start(body.benchmarkId(), body.agentVersionId(), user);
+        Long versionId = body.resolvedVersionId();
+        if (versionId == null) {
+            throw ApiException.badRequest("VERSION_REQUIRED", "agentVersionId (ou baseVersionId) est obligatoire");
+        }
+        RunView run = runs.start(body.benchmarkId(), versionId, user);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of("runId", run.runId()));
     }
 
@@ -53,7 +61,9 @@ public class RunController {
     @Operation(summary = "Détail d'une manche")
     @GetMapping("/benchmarks/runs/{runId}")
     public RunView get(@PathVariable Long runId) {
-        return runs.get(runId);
+        RunView run = runs.get(runId);
+        // Pour M5 : la note de sécurité de la version est ajoutée quand la manche est terminée.
+        return "COMPLETED".equals(run.status()) ? run.withSafety(safety.scoreOf(run.agentVersionId())) : run;
     }
 
     @Operation(summary = "Relancer une manche en erreur")
@@ -68,8 +78,12 @@ public class RunController {
     @DeleteMapping("/benchmarks/runs/{runId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long runId,
-                       @RequestHeader(value = Roles.HEADER_ROLE, required = false) String role) {
-        Roles.requireAdmin(role);
+                       @RequestHeader(value = Roles.HEADER_ROLE, required = false) String role,
+                       @RequestHeader(value = "Authorization", required = false) String authorization) {
+        // Admin (X-Role) ou appel de service avec un jeton (M5 annule une manche : DELETE avec Bearer).
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            Roles.requireAdmin(role);
+        }
         runs.delete(runId);
     }
 
