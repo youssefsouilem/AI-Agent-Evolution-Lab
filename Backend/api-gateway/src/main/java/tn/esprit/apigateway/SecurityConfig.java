@@ -22,6 +22,8 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .authorizeExchange(exchange -> {
                     exchange.pathMatchers("/eureka/**").permitAll()
+                            .pathMatchers("/swagger-ui.html", "/swagger-ui/**", "/webjars/**",
+                                    "/v3/api-docs/**", "/docs/**").permitAll()
                             .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll();
                     if (m7LocalAccess) {
                         // Exception locale M7 uniquement. Les autres routes restent authentifiées.

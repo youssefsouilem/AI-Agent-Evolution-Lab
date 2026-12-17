@@ -1,4 +1,4 @@
 package tn.esprit.benchmarketsafety;
 
-public enum SafetyVertict {
+public enum SafetyVerdict {
 }

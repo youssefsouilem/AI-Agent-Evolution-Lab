@@ -20,7 +20,7 @@ public class ApiGatewayApplication {
         return builder.routes()
                 // M1 - Agents
                 .route("m1-agent", r -> r.path("/api/agents", "/api/agents/**")
-                        .uri("lb://m1-agent-service"))
+                        .uri("lb://agent-service"))
                 // M2 - Sécurité MCP (outils)
                 .route("m2-mcp-security", r -> r.path("/api/tools", "/api/tools/**")
                         .uri("lb://m2-mcp-security-service"))
@@ -47,8 +47,29 @@ public class ApiGatewayApplication {
                         .filters(f -> f.stripPrefix(1))
                         .uri("lb://m7-analytics-service"))
                 // Ancien service de journalisation conservé pour l'équipe.
+                // M7 - Journal des événements
                 .route("m7-event-logging", r -> r.path("/api/events", "/api/events/**")
-                        .uri("lb://m7-event-logging-service"))
+                        .uri("http://localhost:8087"))   // M7 is not a Eureka client
+
+                // Swagger: OpenAPI docs of each service, read through the gateway
+                // (/docs/m1 -> agent-service /v3/api-docs). PreserveHostHeader makes the
+                // services advertise http://localhost:8089 as server URL, so "Try it out"
+                // goes through the gateway too.
+                .route("docs-m1", r -> r.path("/docs/m1")
+                        .filters(f -> f.setPath("/v3/api-docs").preserveHostHeader())
+                        .uri("lb://agent-service"))
+                .route("docs-m3", r -> r.path("/docs/m3")
+                        .filters(f -> f.setPath("/v3/api-docs").preserveHostHeader())
+                        .uri("lb://m3-mission-service"))
+                .route("docs-m4", r -> r.path("/docs/m4")
+                        .filters(f -> f.setPath("/v3/api-docs").preserveHostHeader())
+                        .uri("lb://m4-benchmark-service"))
+                .route("docs-m5", r -> r.path("/docs/m5")
+                        .filters(f -> f.setPath("/v3/api-docs").preserveHostHeader())
+                        .uri("lb://m5-optimization-service"))
+                .route("docs-m6", r -> r.path("/docs/m6")
+                        .filters(f -> f.setPath("/v3/api-docs").preserveHostHeader())
+                        .uri("lb://AnomalyDetection"))
                 .build();
     }
 
