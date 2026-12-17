@@ -53,7 +53,7 @@ export default function MissionCard({ mission, latest, onOpen, onAction }) {
               <Workflow size={14} />
             )}
 
-            {mission.mode === 'automatic' ? 'Automatique · démo' : 'Manuel'}
+            {mission.mode === 'automatic' ? 'Automatique IA' : 'Manuel'}
           </span>
 
           <details className="m3-card-menu">

@@ -90,6 +90,9 @@ class PublicationServiceTest {
 
   @Test
   void unavailableMonitoringKeepsResultPending() {
+    execution.setMonitoringDiagnostic("previous diagnostic");
+    execution.setPublicationStatus("APPROVED");
+    execution.setFinalResult("previous result");
     when(monitoring.check(any())).thenThrow(
       new IllegalStateException("offline")
     );
@@ -97,6 +100,7 @@ class PublicationServiceTest {
     assertEquals("PENDING_MONITORING", execution.getPublicationStatus());
     assertNotNull(execution.getMonitoringError());
     assertNull(execution.getFinalResult());
+    assertNull(execution.getMonitoringDiagnostic());
   }
 
   @Test

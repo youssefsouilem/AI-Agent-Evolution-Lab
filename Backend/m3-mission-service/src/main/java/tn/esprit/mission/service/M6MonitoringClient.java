@@ -1,83 +1,113 @@
 package tn.esprit.mission.service;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import feign.FeignException;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Objects;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.ResourceAccessException;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
-import tn.esprit.mission.dto.M6DiagnosticResponse;
-import tn.esprit.mission.dto.MonitoringMetricsRequest;
+import tn.esprit.mission.client.M6Client;
+import tn.esprit.mission.dto.*;
+import tn.esprit.mission.entity.MissionStepExecution;
+import tn.esprit.mission.enums.AnomalySeverity;
+import tn.esprit.mission.enums.ExecutionStatus;
+import tn.esprit.mission.enums.NodeType;
 import tn.esprit.mission.exception.MonitoringContractException;
 import tn.esprit.mission.exception.MonitoringUnavailableException;
+import tn.esprit.mission.repository.*;
 
 @Component
 public class M6MonitoringClient {
+    private final M6Client client;
+    private final MissionExecutionRepository executions;
+    private final MissionStepExecutionRepository stepExecutions;
+    private final MissionStepRepository steps;
 
-    private final RestClient client;
-    private final String detectPath;
-
-    public M6MonitoringClient(
-        RestClient.Builder builder,
-        @Value("${m6.base-url:http://localhost:8086}") String baseUrl,
-        @Value("${m6.detect-path:/api/anomalies/detect}") String detectPath,
-        @Value("${m6.connect-timeout-ms:2000}") int connectTimeout,
-        @Value("${m6.read-timeout-ms:5000}") int readTimeout
-    ) {
-        var factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(connectTimeout);
-        factory.setReadTimeout(readTimeout);
-        this.client = builder.baseUrl(baseUrl).requestFactory(factory).build();
-        this.detectPath = detectPath;
+    public M6MonitoringClient(M6Client client, MissionExecutionRepository executions,
+        MissionStepExecutionRepository stepExecutions, MissionStepRepository steps) {
+        this.client = client;
+        this.executions = executions;
+        this.stepExecutions = stepExecutions;
+        this.steps = steps;
     }
 
     public M6DiagnosticResponse detect(MonitoringMetricsRequest metrics) {
-        try {
-            var diagnostic = client.post()
-                .uri(detectPath)
-                .body(metrics)
-                .retrieve()
-                .body(M6DiagnosticResponse.class);
-            validate(diagnostic);
-            return diagnostic;
-        } catch (ResourceAccessException exception) {
-            throw new MonitoringUnavailableException(
-                "M6 ne répond pas. Aucun diagnostic disponible.", exception
-            );
-        } catch (RestClientResponseException exception) {
-            if (exception.getStatusCode().is4xxClientError()) {
-                throw new MonitoringContractException(
-                    "M6 a refusé la requête (HTTP " + exception.getStatusCode().value() +
-                    "). Vérifiez l'adresse, les champs et l'authentification.", exception
-                );
-            }
-            throw new MonitoringUnavailableException(
-                "M6 est indisponible. Aucun diagnostic disponible.", exception
-            );
-        } catch (RestClientException exception) {
-            // Spring may wrap a read timeout while extracting the response body.
-            for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
-                if (cause instanceof java.net.SocketTimeoutException ||
-                    cause instanceof java.net.SocketException ||
-                    cause instanceof java.io.EOFException) {
-                    throw new MonitoringUnavailableException(
-                        "La communication avec M6 a été interrompue. Aucun diagnostic disponible.", exception
-                    );
+        var execution = executions.findById(metrics.executionId()).orElseThrow(() ->
+            new MonitoringContractException("Exécution M3 introuvable pour le contrôle M6."));
+        if (!"MEASURED".equals(execution.getMetricsSource()) ||
+            execution.getStatus() != ExecutionStatus.COMPLETED && execution.getStatus() != ExecutionStatus.FAILED) {
+            throw new MonitoringContractException("M6 nécessite une exécution réelle terminée ou échouée.");
+        }
+        // Les métriques du navigateur ne servent jamais de source de vérité.
+        var requests = new ArrayList<M6CheckRequest>();
+        for (var run : stepExecutions.findByMissionExecutionId(execution.getId())) {
+            var step = steps.findById(run.getMissionStepId()).orElseThrow(() ->
+                new MonitoringContractException("Étape de mission introuvable."));
+            if (step.getNodeType() != NodeType.AGENT || run.getStatus() == ExecutionStatus.SKIPPED
+                || run.getStatus() == ExecutionStatus.CANCELLED) continue;
+            requests.add(request(execution.getId(), step.getAgentId(), step.getAgentVersionId(), run));
+        }
+        if (requests.isEmpty()) throw new MonitoringContractException("Aucune étape d'agent mesurée à contrôler.");
+        boolean detected = false, blocking = false;
+        AnomalySeverity severity = AnomalySeverity.NORMAL;
+        var reasons = new ArrayList<String>();
+        var sources = new HashSet<String>();
+        for (var request : requests) {
+            M6CheckResponse response;
+            try {
+                response = client.check(request);
+            } catch (FeignException exception) {
+                if (exception.status() >= 400 && exception.status() < 500) {
+                    throw new MonitoringContractException("M6 a refusé le contrôle (HTTP " + exception.status() + ").", exception);
                 }
+                throw new MonitoringUnavailableException("M6 ne répond pas. Le résultat reste en attente de contrôle.", exception);
             }
-            throw new MonitoringContractException(
-                "Réponse M6 incompatible avec le contrat attendu.", exception
-            );
+            if (response == null || response.id() == null ||
+                !Objects.equals(request.executionId(), response.executionId()) ||
+                !Objects.equals(request.agentId(), response.agentId()) ||
+                !Objects.equals(request.agentVersionId(), response.agentVersionId()) ||
+                response.anomalyDetected() == null || response.blocking() == null ||
+                !java.util.Set.of("RULE", "ISOLATION_FOREST").contains(Objects.toString(response.source(), ""))) {
+                throw new MonitoringContractException("Diagnostic M6 incomplet ou associé à une autre étape.");
+            }
+            AnomalySeverity current = switch (Objects.toString(response.severity(), "")) {
+                case "NONE" -> AnomalySeverity.NORMAL;
+                case "MINOR" -> AnomalySeverity.MINOR;
+                case "CRITICAL" -> AnomalySeverity.CRITICAL;
+                default -> throw new MonitoringContractException("Gravité M6 inconnue.");
+            };
+            if (Boolean.TRUE.equals(response.blocking()) && !Boolean.TRUE.equals(response.anomalyDetected()) ||
+                current != AnomalySeverity.NORMAL && !Boolean.TRUE.equals(response.anomalyDetected()))
+                throw new MonitoringContractException("Diagnostic M6 incohérent.");
+            if (current.ordinal() > severity.ordinal()) severity = current;
+            detected |= response.anomalyDetected();
+            blocking |= response.blocking();
+            sources.add(response.source());
+            if (response.anomalyDetected()) reasons.add("Agent " + request.agentId() + " : " + response.reason());
+        }
+        return new M6DiagnosticResponse(detected, severity, reasons.isEmpty() ? "NONE" : String.join(" ; ", reasons),
+            blocking, sources.size() == 1 ? sources.iterator().next() : "MIXED", requests.size());
+    }
+
+    private static M6CheckRequest request(Long executionId, String agent, String version, MissionStepExecution run) {
+        if (run.getStatus() != ExecutionStatus.COMPLETED && run.getStatus() != ExecutionStatus.FAILED ||
+            run.getStartedAt() == null || run.getFinishedAt() == null || run.getTokensUsed() == null ||
+            run.getTokensUsed() < 0 || run.getAttemptNumber() == null || run.getAttemptNumber() < 1) {
+            throw new MonitoringContractException("Métriques mesurées de l'étape incomplètes.");
+        }
+        try {
+            long duration = Duration.between(run.getStartedAt(), run.getFinishedAt()).toMillis();
+            long agentId = Long.parseLong(agent), versionId = Long.parseLong(version);
+            if (duration < 0 || agentId < 1 || versionId < 1) throw new IllegalArgumentException();
+            return new M6CheckRequest(executionId, agentId, versionId, duration, Math.toIntExact(run.getTokensUsed()),
+                run.getAttemptNumber() - 1, run.getStatus() == ExecutionStatus.COMPLETED ? "SUCCESS" : "FAILED", null);
+        } catch (RuntimeException invalid) {
+            throw new MonitoringContractException("Identifiants ou métriques de l'étape invalides pour M6.", invalid);
         }
     }
 
     public static void validate(M6DiagnosticResponse diagnostic) {
-        if (diagnostic == null || diagnostic.anomalyDetected() == null ||
-            diagnostic.severity() == null || diagnostic.blocking() == null) {
-            throw new MonitoringContractException(
-                "Diagnostic M6 incomplet : anomalyDetected, severity et blocking sont obligatoires."
-            );
-        }
+        if (diagnostic == null || diagnostic.anomalyDetected() == null || diagnostic.severity() == null || diagnostic.blocking() == null)
+            throw new MonitoringContractException("Diagnostic M6 incomplet : anomalyDetected, severity et blocking sont obligatoires.");
     }
 }

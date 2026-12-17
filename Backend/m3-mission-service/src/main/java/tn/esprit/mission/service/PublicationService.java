@@ -109,6 +109,7 @@ public class PublicationService {
         );
         locked.setPublicationStatus("PENDING_MONITORING");
         locked.setFinalResult(null);
+        locked.setMonitoringDiagnostic(null);
         return locked;
       });
     }

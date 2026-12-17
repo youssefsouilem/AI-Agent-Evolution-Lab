@@ -6,6 +6,7 @@ import WorkflowCanvas from './WorkflowCanvas';
 import ExecutionTimeline from './ExecutionTimeline';
 import ExecutionDiagnostic from './ExecutionDiagnostic';
 import { downloadJson } from '../../utils/workflow';
+import { getMissionExecutions } from '../../api/missionApi';
 import {
   activeExecutionStatuses,
   executionDuration
@@ -67,6 +68,28 @@ export default function ExecutionDetail() {
   const workflowReviewed = !!mission?.workflowObjective && mission.workflowObjective.trim() === mission?.description?.trim();
   const records = executions.filter((item) => String(item.missionId) === id);
   const runId = params.get('run');
+  const [loadingRun, setLoadingRun] = useState(true);
+  useEffect(() => {
+    if (!mission) return;
+    let cancelled = false;
+    setLoadingRun(true);
+    setError('');
+    (async () => {
+      try {
+        const records = await getMissionExecutions(mission.id);
+        const selected = runId
+          ? records.find((record) => String(record.id) === runId)
+          : [...records].sort((a, b) => Number(b.id) - Number(a.id))[0];
+        if (runId && !selected) throw new Error('Cette exécution est introuvable pour cette mission.');
+        if (selected && !cancelled) await refreshExecution(selected.id, mission);
+      } catch (err) {
+        if (!cancelled) setError(`Chargement de l’exécution impossible : ${err.message}`);
+      } finally {
+        if (!cancelled) setLoadingRun(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [mission, runId, refreshExecution]);
   const current = runId
     ? records.find((item) => String(item.id) === runId)
     : records[0];
@@ -112,6 +135,7 @@ export default function ExecutionDetail() {
 
   if (loading) return <div className="page">Chargement de la mission…</div>;
   if (!mission) return <div className="page">Mission introuvable.</div>;
+  if (loadingRun && !current) return <div className="page" role="status">Chargement de l’exécution…</div>;
   return (
     <div className="studio-page">
       <div className="studio-header">
@@ -333,7 +357,8 @@ export default function ExecutionDetail() {
             <div className="execution-result-column">
               {current?.status === 'COMPLETED' && current?.metricsSource === 'MEASURED' && <section className="run-box">
                 <h3>Validation serveur M6</h3>
-                <p>Publication : {current.publicationStatus || 'PENDING_MONITORING'}</p>
+                <p>{current.publicationStatus === 'APPROVED' ? 'Résultat approuvé par M6'
+                  : current.publicationStatus === 'BLOCKED' ? 'Résultat bloqué par M6' : 'En attente du contrôle M6'}</p>
                 {current.monitoringError && <p role="alert">{current.monitoringError}</p>}
                 <button className="btn btn-outline" disabled={busy} onClick={() => perform(() => evaluateExecution(current.id, mission))}>Vérifier avec M6</button>
               </section>}
