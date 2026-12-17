@@ -45,11 +45,12 @@ public class RunExecutor {
     private final ChallengeEvaluator evaluator;
     private final RetryPolicy retryPolicy;
     private final EventPublisher events;
+    private final SafetyRunner safetyRunner;
     private final int tokensBudget;
 
     public RunExecutor(RunRepository runs, BenchmarkRepository benchmarks, ChallengeRepository challenges,
                        EvaluationRepository evaluations, AgentExecutor agent, ChallengeEvaluator evaluator,
-                       RetryPolicy retryPolicy, EventPublisher events,
+                       RetryPolicy retryPolicy, EventPublisher events, SafetyRunner safetyRunner,
                        @Value("${m4.scoring.tokens-budget:1000}") int tokensBudget) {
         this.runs = runs;
         this.benchmarks = benchmarks;
@@ -59,6 +60,7 @@ public class RunExecutor {
         this.evaluator = evaluator;
         this.retryPolicy = retryPolicy;
         this.events = events;
+        this.safetyRunner = safetyRunner;
         this.tokensBudget = tokensBudget;
     }
 
@@ -139,6 +141,12 @@ public class RunExecutor {
         run.economyScore = round1(economy);
         run.score = ScoringPolicy.runScore(benchmark.weightSuccess, benchmark.weightLatency, benchmark.weightCost,
                 success, speed, economy);
+        // Tests de sécurité de la version à chaque manche (M5 attend la note de sécurité avec le score).
+        try {
+            safetyRunner.run(run.agentVersionId);
+        } catch (Exception e) {
+            log.warn("Manche {} : tests de sécurité impossibles : {}", run.id, e.getMessage());
+        }
         run.status = RunStatus.COMPLETED;
         run.finishedAt = Instant.now();
         runs.save(run);

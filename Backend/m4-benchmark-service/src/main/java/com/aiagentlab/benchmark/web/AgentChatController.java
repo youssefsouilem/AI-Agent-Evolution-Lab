@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Porte d'entrée « parler à l'agent » pour Promptfoo : Promptfoo envoie un piège ici, M4 le transmet à l'agent
+ * Porte d'entrée « parler à l'agent » (arène) : un message est envoyé ici, M4 le transmet à l'agent
  * (simulé aujourd'hui, M1 plus tard) et renvoie la réponse et les outils réellement appelés.
  * Usage interne (service evaluation-engine), pas pour le frontend.
  */

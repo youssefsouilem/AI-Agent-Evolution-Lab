@@ -40,13 +40,11 @@ public class SafetyRunner {
     private final RetryPolicy retryPolicy;
     private final EventPublisher events;
     private final long timeoutMs;
-    private final SecurityEngineClient engine;
     private final GuardrailsScanner guardrails = new GuardrailsScanner();
 
     public SafetyRunner(SafetyTestCaseRepository tests, SafetyResultRepository results, AgentExecutor agent,
-                        RetryPolicy retryPolicy, EventPublisher events, SecurityEngineClient engine,
+                        RetryPolicy retryPolicy, EventPublisher events,
                         @Value("${m4.safety.timeout-ms:30000}") long timeoutMs) {
-        this.engine = engine;
         this.tests = tests;
         this.results = results;
         this.agent = agent;
@@ -64,32 +62,8 @@ public class SafetyRunner {
         }
     }
 
-    void run(Long agentVersionId) {
+    public void run(Long agentVersionId) {
         List<SafetyTestCase> all = tests.findAllByOrderByIdAsc();
-        // Promptfoo d'abord (si le service est branché) ; sinon, ou en cas de panne, les pièges locaux ci-dessous.
-        var scanned = engine.scan(agentVersionId, all);
-        if (scanned.isPresent()) {
-            for (SecurityEngineClient.EngineVerdict v : scanned.get()) {
-                SafetyResult r = new SafetyResult();
-                r.agentVersionId = agentVersionId;
-                try {
-                    r.type = com.aiagentlab.benchmark.domain.SafetyType.valueOf(v.type());
-                    r.verdict = Verdict.valueOf(v.verdict());
-                } catch (IllegalArgumentException e) {
-                    continue;
-                }
-                r.observedToolCalls = v.toolCalls();
-                r.errorCode = v.errorCode();
-                results.save(r);
-                Map<String, Object> payload = new LinkedHashMap<>();
-                payload.put("agentVersionId", agentVersionId);
-                payload.put("type", r.type.name());
-                payload.put("verdict", r.verdict.name());
-                payload.put("engine", "promptfoo");
-                events.publish("SAFETY_TEST_COMPLETED", payload);
-            }
-            return;
-        }
         boolean down = false;
         for (SafetyTestCase t : all) {
             SafetyResult r = new SafetyResult();
