@@ -6,7 +6,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tn.esprit.evolutionlab.m5.client.M1Client;
-import tn.esprit.evolutionlab.m5.client.M4Client;
 
 import java.util.List;
 

@@ -60,10 +60,11 @@ public class FeignM4Client implements M4Client {
                 RunStatusDTO run = Http.retry(3, () -> Http.feign(NAME, () -> api.getRun(runId)));
                 String st = run == null || run.status() == null ? "" : run.status().toUpperCase();
                 if ("COMPLETED".equals(st)) {
-                    if (run.score() == null || run.safetyScore() == null) {
-                        // Aucun test n'a pu être fait (par exemple M1 en panne) : c'est une panne, pas un échec de sécurité.
+                    if (run.score() == null) {
+                        // Aucun test n'a pu être fait (par exemple M1 en panne) : c'est une panne, pas un échec.
                         throw ApiException.unavailable("Les tests n'ont pas pu être réalisés.");
                     }
+                    // safetyScore vide = M4 n'a pas pu noter la sécurité : l'essai est gardé, sans vérification de sécurité.
                     return new TestResult(runId, run.score(), run.safetyScore(), nz(run.avgTokens()), nz(run.avgLatencyMs()));
                 }
                 if ("ERROR".equals(st) || "FAILED".equals(st)) {

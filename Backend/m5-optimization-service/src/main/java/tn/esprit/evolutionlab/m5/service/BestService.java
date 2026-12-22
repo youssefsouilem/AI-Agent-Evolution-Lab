@@ -4,7 +4,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import tn.esprit.evolutionlab.m5.client.EngineClient;
-import tn.esprit.evolutionlab.m5.client.M4Client;
 import tn.esprit.evolutionlab.m5.domain.BestConfiguration;
 import tn.esprit.evolutionlab.m5.domain.Enums.TrialStatus;
 import tn.esprit.evolutionlab.m5.domain.Study;

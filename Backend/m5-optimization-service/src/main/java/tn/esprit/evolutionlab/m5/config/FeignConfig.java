@@ -3,7 +3,6 @@ package tn.esprit.evolutionlab.m5.config;
 import feign.RequestInterceptor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import tn.esprit.evolutionlab.m5.security.TokenProvider;
 
 /**
  * Chaque appel Feign vers M1 ou M4 transporte le jeton Keycloak :

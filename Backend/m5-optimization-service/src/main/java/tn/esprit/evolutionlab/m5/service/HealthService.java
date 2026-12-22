@@ -7,7 +7,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import tn.esprit.evolutionlab.m5.client.EngineClient;
 import tn.esprit.evolutionlab.m5.client.M1Client;
-import tn.esprit.evolutionlab.m5.client.M4Client;
 import tn.esprit.evolutionlab.m5.config.M5Properties;
 import tn.esprit.evolutionlab.m5.domain.Enums.StudyStatus;
 import tn.esprit.evolutionlab.m5.repo.StudyRepository;

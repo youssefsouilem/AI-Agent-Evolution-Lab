@@ -1,5 +1,8 @@
 package tn.esprit.evolutionlab.m5.service;
 
+import tn.esprit.evolutionlab.m5.security.StudyTokens;
+import tn.esprit.evolutionlab.m5.security.TokenProvider;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -45,9 +48,14 @@ public class RunnerService {
     private final ObjectMapper json;
     private final ExecutorService pool;
     private final Set<Long> inFlight = ConcurrentHashMap.newKeySet();
+    private final StudyTokens studyTokens;
+    private final TokenProvider tokens;
 
     public RunnerService(StudyRepository studies, TrialRepository trials, EngineClient engine, M4Client m4, BestService best,
-                         OutboxService outbox, M5Properties props, ObjectMapper json) {
+                         OutboxService outbox, M5Properties props, ObjectMapper json,
+                         StudyTokens studyTokens, TokenProvider tokens) {
+        this.studyTokens = studyTokens;
+        this.tokens = tokens;
         this.studies = studies;
         this.trials = trials;
         this.engine = engine;
@@ -77,7 +85,9 @@ public class RunnerService {
             if (studies.claim(s.id, Instant.now()) == 1) {   // mise à jour atomique : une seule instance prend l'étude
                 running++;
                 if (inFlight.add(s.id)) pool.submit(() -> {
-                    try { run(s.id); } finally { inFlight.remove(s.id); }
+                    // Les appels à M4 (puis à M1) se font avec le jeton de l'utilisateur qui a lancé l'étude.
+                    tokens.useForThisThread(studyTokens.get(s.id));
+                    try { run(s.id); } finally { tokens.clearForThisThread(); inFlight.remove(s.id); }
                 });
             }
         }
@@ -173,12 +183,14 @@ public class RunnerService {
     void fillResults(Study s, List<Trial> previous, Trial t, List<M4Client.TestResult> r) {
         t.rawScores = r.stream().map(M4Client.TestResult::score).toList();
         t.score = avg(r.stream().map(M4Client.TestResult::score).toList());
-        t.safetyScore = avg(r.stream().map(M4Client.TestResult::safetyScore).toList());
+        // Note de sécurité : moyenne des notes reçues ; vide si M4 n'en a donné aucune.
+        List<Double> safety = r.stream().map(M4Client.TestResult::safetyScore).filter(Objects::nonNull).toList();
+        t.safetyScore = safety.isEmpty() ? null : avg(safety);
         t.avgTokens = avg(r.stream().map(M4Client.TestResult::avgTokens).toList());
         t.avgLatencyMs = avg(r.stream().map(M4Client.TestResult::avgLatencyMs).toList());
         t.m4RunIds = r.stream().map(M4Client.TestResult::runId).toList();
         // L'essai de départ (n°0) est toujours conservé : c'est la référence du gain.
-        t.status = t.number > 0 && t.safetyScore < s.minSafetyScore ? TrialStatus.REJECTED : TrialStatus.COMPLETED;
+        t.status = t.number > 0 && t.safetyScore != null && t.safetyScore < s.minSafetyScore ? TrialStatus.REJECTED : TrialStatus.COMPLETED;
         Trial base = previous.stream().filter(p -> p.number == 0 && p.status == TrialStatus.COMPLETED).findFirst().orElse(null);
         t.adjustedScore = adjust(s.objective, t, base, props.objectiveWeight());
     }

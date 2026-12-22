@@ -11,7 +11,6 @@ import tn.esprit.evolutionlab.m5.domain.OutboxEvent;
 import tn.esprit.evolutionlab.m5.repo.OutboxRepository;
 import tn.esprit.evolutionlab.m5.security.CurrentUser;
 import tn.esprit.evolutionlab.m5.service.HealthService;
-import tn.esprit.evolutionlab.m5.service.StudyService;
 
 import java.util.List;
 import java.util.Map;

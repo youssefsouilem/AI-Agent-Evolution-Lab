@@ -1,5 +1,8 @@
 package tn.esprit.evolutionlab.m5.service;
 
+import tn.esprit.evolutionlab.m5.security.StudyTokens;
+import tn.esprit.evolutionlab.m5.security.TokenProvider;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
@@ -47,10 +50,15 @@ public class StudyService {
     private final TransactionTemplate tx;
     private final M5Properties props;
     private final ObjectMapper json;
+    private final StudyTokens studyTokens;
+    private final TokenProvider tokens;
 
     public StudyService(StudyRepository studies, TrialRepository trials, BestConfigurationRepository bests, M1Client m1, M4Client m4,
                         EngineClient engine, StudyValidator validator, BestService bestService, OutboxService outbox,
-                        TransactionTemplate tx, M5Properties props, ObjectMapper json) {
+                        TransactionTemplate tx, M5Properties props, ObjectMapper json,
+                        StudyTokens studyTokens, TokenProvider tokens) {
+        this.studyTokens = studyTokens;
+        this.tokens = tokens;
         this.studies = studies;
         this.trials = trials;
         this.bests = bests;
@@ -205,6 +213,7 @@ public class StudyService {
         s.optunaVersion = "4.5.0";
         copyConfig(s, c);
         s = studies.save(s);
+        studyTokens.remember(s.id, tokens.bearer());          // jeton de l'utilisateur, pour les tests en arrière-plan
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("studyId", s.id);
         event.put("name", s.name);
@@ -236,6 +245,7 @@ public class StudyService {
             s.fixedParams = fixed;
             copyConfig(s, c);
             studies.save(s);
+            studyTokens.remember(s.id, tokens.bearer());
             return Map.<String, Object>of("id", s.id, "status", s.status);
         });
     }
@@ -281,6 +291,7 @@ public class StudyService {
     public Map<String, Object> restart(long id, CurrentUser u) {
         find(id, u);
         if (studies.restart(id) != 1) throw ApiException.conflict("Seule une étude en échec peut être relancée.");
+        studyTokens.remember(id, tokens.bearer());
         return Map.of("id", id, "status", PENDING);
     }
 
