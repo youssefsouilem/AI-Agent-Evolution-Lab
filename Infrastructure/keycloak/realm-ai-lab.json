@@ -2,10 +2,17 @@
   "realm": "ai-lab",
   "enabled": true,
   "displayName": "AI Agent Evolution Lab",
+  "accessTokenLifespan": 3600,
   "roles": {
     "realm": [
-      { "name": "user", "description": "Standard user" },
-      { "name": "admin", "description": "Service administrator" }
+      {
+        "name": "user",
+        "description": "Standard user"
+      },
+      {
+        "name": "admin",
+        "description": "Service administrator"
+      }
     ]
   },
   "clients": [
@@ -17,23 +24,47 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": true,
       "protocol": "openid-connect",
-      "redirectUris": ["http://localhost:5173/*"],
-      "webOrigins": ["http://localhost:5173"],
+      "redirectUris": [
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173"
+      ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "http://localhost:5173/*"
       }
+    },
+    {
+      "clientId": "m5-optimization-service",
+      "name": "M5 - Optimization Service",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "m5-secret-change-me",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": true,
+      "protocol": "openid-connect"
     }
   ],
   "users": [
     {
-      "username": "alice",
+      "username": "roua",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "Alice",
-      "lastName": "Demo",
-      "credentials": [{ "type": "password", "value": "alice-temp-change-me", "temporary": true }],
-      "realmRoles": ["user"]
+      "firstName": "Roua",
+      "lastName": "Ouerfelli",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "roua-temp-change-me",
+          "temporary": true
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ]
     },
     {
       "username": "root",
@@ -41,8 +72,25 @@
       "emailVerified": true,
       "firstName": "Root",
       "lastName": "Admin",
-      "credentials": [{ "type": "password", "value": "root-temp-change-me", "temporary": true }],
-      "realmRoles": ["user", "admin"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "root-temp-change-me",
+          "temporary": true
+        }
+      ],
+      "realmRoles": [
+        "user",
+        "admin"
+      ]
+    },
+    {
+      "username": "service-account-m5-optimization-service",
+      "enabled": true,
+      "serviceAccountClientId": "m5-optimization-service",
+      "realmRoles": [
+        "user"
+      ]
     }
   ]
 }
