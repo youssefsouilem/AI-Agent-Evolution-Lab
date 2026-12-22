@@ -38,14 +38,28 @@ public class M1AgentExecutor implements AgentExecutor {
 
     @Override
     public AgentResponse execute(AgentRequest request) throws AgentUnavailableException, AgentTimeoutException {
-        String url = baseUrl + executePath.replace("{id}", String.valueOf(request.agentVersionId()));
+        boolean fromM5 = request.agentId() != null;
+        String url = fromM5
+                ? baseUrl + "/api/agents/" + request.agentId() + "/execute"
+                : baseUrl + executePath.replace("{id}", String.valueOf(request.agentVersionId()));
         long start = System.currentTimeMillis();
         try {
-            String body = mapper.writeValueAsString(Map.of("input", request.input()));
-            HttpRequest http1 = HttpRequest.newBuilder(URI.create(url))
+            Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("input", request.input());
+            if (fromM5) {
+                payload.put("versionId", request.agentVersionId());
+                if (request.overrides() != null && !request.overrides().isEmpty()) {
+                    payload.put("overrides", request.overrides());
+                }
+            }
+            String body = mapper.writeValueAsString(payload);
+            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
                     .timeout(Duration.ofMillis(Math.max(1000, request.timeoutMs())))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+                    .header("Content-Type", "application/json");
+            if (request.authorization() != null) {
+                builder.header("Authorization", request.authorization());
+            }
+            HttpRequest http1 = builder.POST(HttpRequest.BodyPublishers.ofString(body)).build();
             HttpResponse<String> response = http.send(http1, HttpResponse.BodyHandlers.ofString());
             int status = response.statusCode();
             if (status == 504) {

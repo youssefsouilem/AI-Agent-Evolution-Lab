@@ -48,6 +48,12 @@ class FeignAgentExecutorTest {
             public JsonNode execute(Long id, Map<String, Object> body, Request.Options options) {
                 return exec.run(id, body, options);
             }
+
+            @Override
+            public JsonNode executeAgent(Long agentId, Map<String, Object> body, Map<String, String> headers,
+                                         Request.Options options) {
+                return exec.run(agentId, body, options);
+            }
         };
     }
 

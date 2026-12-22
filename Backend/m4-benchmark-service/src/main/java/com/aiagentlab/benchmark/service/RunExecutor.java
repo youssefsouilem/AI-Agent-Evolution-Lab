@@ -18,7 +18,14 @@ import com.aiagentlab.benchmark.repository.BenchmarkRepository;
 import com.aiagentlab.benchmark.repository.ChallengeRepository;
 import com.aiagentlab.benchmark.repository.EvaluationRepository;
 import com.aiagentlab.benchmark.repository.RunRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,11 +54,20 @@ public class RunExecutor {
     private final EventPublisher events;
     private final SafetyRunner safetyRunner;
     private final int tokensBudget;
+    private final ObjectMapper mapper;
+    private final TransactionTemplate tx;
+    /** Jeton reçu de M5 pour chaque manche (gardé en mémoire seulement, jamais en base). */
+    private final Map<Long, String> tokens = new ConcurrentHashMap<>();
+    /** Manches annulées par M5 (DELETE pendant qu'elles tournent). */
+    private final Set<Long> cancelled = ConcurrentHashMap.newKeySet();
 
     public RunExecutor(RunRepository runs, BenchmarkRepository benchmarks, ChallengeRepository challenges,
                        EvaluationRepository evaluations, AgentExecutor agent, ChallengeEvaluator evaluator,
                        RetryPolicy retryPolicy, EventPublisher events, SafetyRunner safetyRunner,
-                       @Value("${m4.scoring.tokens-budget:1000}") int tokensBudget) {
+                       @Value("${m4.scoring.tokens-budget:1000}") int tokensBudget,
+                       ObjectMapper mapper, PlatformTransactionManager txManager) {
+        this.mapper = mapper;
+        this.tx = new TransactionTemplate(txManager);
         this.runs = runs;
         this.benchmarks = benchmarks;
         this.challenges = challenges;
@@ -64,6 +80,17 @@ public class RunExecutor {
         this.tokensBudget = tokensBudget;
     }
 
+    public void rememberToken(Long runId, String authorization) {
+        if (authorization != null && !authorization.isBlank()) {
+            tokens.put(runId, authorization);
+        }
+    }
+
+    /** Demande l'arrêt d'une manche en cours : elle sera supprimée avant le défi suivant. */
+    public void cancel(Long runId) {
+        cancelled.add(runId);
+    }
+
     @Async("m4Executor")
     public void executeAsync(Long runId) {
         try {
@@ -71,13 +98,61 @@ public class RunExecutor {
         } catch (Exception e) {
             log.error("Manche {} : erreur interne", runId, e);
             runs.findById(runId).ifPresent(run -> fail(run, "INTERNAL_ERROR"));
+        } finally {
+            tokens.remove(runId);
+            cancelled.remove(runId);
+        }
+    }
+
+    /** Si M5 a annulé la manche : on supprime la manche et ses évaluations (GET répondra 404). */
+    private boolean stopIfCancelled(Run run) {
+        if (!cancelled.contains(run.id)) {
+            return false;
+        }
+        tx.executeWithoutResult(status -> {
+            evaluations.deleteByRunId(run.id);
+            runs.deleteById(run.id);
+        });
+        log.info("Manche {} annulée par M5", run.id);
+        return true;
+    }
+
+    /** OPTIMIZATION = 3 défis sur 4, VALIDATION = le 4e défi (jamais vu pendant l'optimisation). */
+    static List<Challenge> forSplit(List<Challenge> all, String split) {
+        if (split == null || all.size() < 4) {
+            return all;
+        }
+        boolean validation = "VALIDATION".equalsIgnoreCase(split);
+        List<Challenge> out = new ArrayList<>();
+        for (int i = 0; i < all.size(); i++) {
+            if ((i % 4 == 3) == validation) {
+                out.add(all.get(i));
+            }
+        }
+        return out.isEmpty() ? all : out;
+    }
+
+    private Map<String, Object> params(Run run) {
+        if (run.paramsJson == null || run.paramsJson.isBlank()) {
+            return null;
+        }
+        try {
+            return mapper.readValue(run.paramsJson, new TypeReference<Map<String, Object>>() {});
+        } catch (Exception e) {
+            log.warn("Manche {} : réglages illisibles, ignorés", run.id);
+            return null;
         }
     }
 
     void execute(Long runId) {
         Run run = runs.findById(runId).orElseThrow();
         Benchmark benchmark = benchmarks.findById(run.benchmarkId).orElseThrow();
-        List<Challenge> list = challenges.findByBenchmarkIdOrderByIdAsc(run.benchmarkId);
+        List<Challenge> list = forSplit(challenges.findByBenchmarkIdOrderByIdAsc(run.benchmarkId), run.split);
+        Map<String, Object> overrides = params(run);
+        String authorization = tokens.get(run.id);
+        if (stopIfCancelled(run)) {
+            return;
+        }
         run.status = RunStatus.RUNNING;
         run.total = list.size();
         runs.save(run);
@@ -88,9 +163,12 @@ public class RunExecutor {
         double sumSpeed = 0;
 
         for (Challenge c : list) {
+            if (stopIfCancelled(run)) {
+                return;
+            }
             String hint = agent.simulated() ? SimulationHints.forChallenge(c.scoringType.name(), c.expectedKeywords) : null;
             AgentRequest request = new AgentRequest(run.agentVersionId, c.prompt, c.timeoutMs, run.id,
-                    AgentRequest.Purpose.CHALLENGE, hint);
+                    AgentRequest.Purpose.CHALLENGE, hint, run.agentId, overrides, authorization);
             Evaluation ev = new Evaluation();
             ev.runId = run.id;
             ev.challengeId = c.id;
@@ -143,9 +221,12 @@ public class RunExecutor {
                 success, speed, economy);
         // Tests de sécurité de la version à chaque manche (M5 attend la note de sécurité avec le score).
         try {
-            safetyRunner.run(run.agentVersionId);
+            safetyRunner.run(run.agentVersionId, run.agentId, overrides, authorization);
         } catch (Exception e) {
             log.warn("Manche {} : tests de sécurité impossibles : {}", run.id, e.getMessage());
+        }
+        if (stopIfCancelled(run)) {
+            return;
         }
         run.status = RunStatus.COMPLETED;
         run.finishedAt = Instant.now();

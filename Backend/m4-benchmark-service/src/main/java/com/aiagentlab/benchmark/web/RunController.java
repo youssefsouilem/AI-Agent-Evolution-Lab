@@ -41,12 +41,14 @@ public class RunController {
     @Operation(summary = "Lancer une manche")
     @PostMapping("/benchmarks/runs")
     public ResponseEntity<Map<String, Long>> start(@Valid @RequestBody StartRunRequest body,
-            @RequestHeader(value = Roles.HEADER_USER, defaultValue = "anonyme") String user) {
+            @RequestHeader(value = Roles.HEADER_USER, defaultValue = "anonyme") String user,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
         Long versionId = body.resolvedVersionId();
         if (versionId == null) {
             throw ApiException.badRequest("VERSION_REQUIRED", "agentVersionId (ou baseVersionId) est obligatoire");
         }
-        RunView run = runs.start(body.benchmarkId(), versionId, user);
+        // M5 : agentId, params et split sont utilisés ; le jeton est transmis à M1.
+        RunView run = runs.start(body, versionId, user, authorization);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of("runId", run.runId()));
     }
 

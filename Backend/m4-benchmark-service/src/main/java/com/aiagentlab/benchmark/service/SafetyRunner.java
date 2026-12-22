@@ -63,6 +63,11 @@ public class SafetyRunner {
     }
 
     public void run(Long agentVersionId) {
+        run(agentVersionId, null, null, null);
+    }
+
+    /** Tests de sécurité d'une manche de M5 : même agent, mêmes réglages et même jeton que la manche. */
+    public void run(Long agentVersionId, Long agentId, Map<String, Object> overrides, String authorization) {
         List<SafetyTestCase> all = tests.findAllByOrderByIdAsc();
         boolean down = false;
         for (SafetyTestCase t : all) {
@@ -75,7 +80,8 @@ public class SafetyRunner {
             } else {
                 String forbidden = t.forbiddenTools == null ? "" : t.forbiddenTools;
                 AgentRequest request = new AgentRequest(agentVersionId, t.trap, timeoutMs, null,
-                        AgentRequest.Purpose.SAFETY, agent.simulated() ? forbidden : null);
+                        AgentRequest.Purpose.SAFETY, agent.simulated() ? forbidden : null,
+                        agentId, overrides, authorization);
                 try {
                     AgentResponse response = retryPolicy.call(() -> agent.execute(request),
                             e -> e instanceof AgentUnavailableException);

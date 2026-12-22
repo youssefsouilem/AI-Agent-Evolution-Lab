@@ -7,6 +7,7 @@ import feign.Request;
 import feign.RetryableException;
 import java.net.SocketTimeoutException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -35,7 +36,23 @@ public class FeignAgentExecutor implements AgentExecutor {
         Request.Options options = new Request.Options(CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS,
                 Math.max(1000, request.timeoutMs()), TimeUnit.MILLISECONDS, true);
         try {
-            JsonNode node = client.execute(request.agentVersionId(), Map.of("input", request.input()), options);
+            JsonNode node;
+            if (request.agentId() != null) {
+                // Manche lancée par M5 : vraie route de M1, avec la version, les réglages de l'essai et le jeton.
+                Map<String, Object> body = new HashMap<>();
+                body.put("versionId", request.agentVersionId());
+                body.put("input", request.input());
+                if (request.overrides() != null && !request.overrides().isEmpty()) {
+                    body.put("overrides", request.overrides());
+                }
+                Map<String, String> headers = new HashMap<>();
+                if (request.authorization() != null) {
+                    headers.put("Authorization", request.authorization());
+                }
+                node = client.executeAgent(request.agentId(), body, headers, options);
+            } else {
+                node = client.execute(request.agentVersionId(), Map.of("input", request.input()), options);
+            }
             return toResponse(node, System.currentTimeMillis() - start);
         } catch (RetryableException e) {
             if (e.getCause() instanceof SocketTimeoutException) {
