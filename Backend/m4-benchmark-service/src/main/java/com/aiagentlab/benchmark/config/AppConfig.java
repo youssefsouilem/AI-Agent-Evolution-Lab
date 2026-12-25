@@ -1,11 +1,11 @@
 package com.aiagentlab.benchmark.config;
 
 import com.aiagentlab.benchmark.logic.RetryPolicy;
-import com.aiagentlab.benchmark.port.AgentExecutor;
-import com.aiagentlab.benchmark.port.FeignAgentExecutor;
+import com.aiagentlab.benchmark.client.AgentExecutor;
+import com.aiagentlab.benchmark.client.FeignAgentExecutor;
 import com.aiagentlab.benchmark.client.M1Client;
-import com.aiagentlab.benchmark.port.M1AgentExecutor;
-import com.aiagentlab.benchmark.port.SimulatedAgentExecutor;
+import com.aiagentlab.benchmark.client.M1AgentExecutor;
+import com.aiagentlab.benchmark.client.SimulatedAgentExecutor;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.concurrent.Executor;
 import org.springframework.beans.factory.ObjectProvider;

@@ -2,8 +2,8 @@ package com.aiagentlab.benchmark.web;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import com.aiagentlab.benchmark.port.AgentExecutor;
-import com.aiagentlab.benchmark.port.SimulatedAgentExecutor;
+import com.aiagentlab.benchmark.client.AgentExecutor;
+import com.aiagentlab.benchmark.client.SimulatedAgentExecutor;
 import com.aiagentlab.benchmark.web.dto.SimulationRequest;
 import jakarta.validation.Valid;
 import java.util.Map;

@@ -1,4 +1,4 @@
-package com.aiagentlab.benchmark.port;
+package com.aiagentlab.benchmark.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

@@ -1,6 +1,5 @@
-package com.aiagentlab.benchmark.port;
+package com.aiagentlab.benchmark.client;
 
-import com.aiagentlab.benchmark.client.M1Client;
 import com.fasterxml.jackson.databind.JsonNode;
 import feign.FeignException;
 import feign.Request;
@@ -12,14 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Vrai agent : M4 appelle M1 de façon synchrone avec OpenFeign (voir {@link com.aiagentlab.benchmark.client.M1Client}).
- * M4 attend la réponse de M1 avant de continuer.
- *
- * Erreurs : 504 ou délai dépassé = AgentTimeoutException ; M1 en panne, injoignable ou autre erreur HTTP =
- * AgentUnavailableException (jamais un faux succès). Les relances (1 s, 2 s, 4 s) sont faites par RetryPolicy,
- * donc Feign lui-même ne relance pas.
- */
+
+
 public class FeignAgentExecutor implements AgentExecutor {
 
     private static final long CONNECT_TIMEOUT_MS = 3000;
@@ -76,9 +69,20 @@ public class FeignAgentExecutor implements AgentExecutor {
                 tools.add(t.isTextual() ? t.asText() : t.path("name").asText());
             }
         }
-        long latency = node != null && node.hasNonNull("latencyMs") ? node.path("latencyMs").asLong() : measuredMs;
+        // M1 renvoie durationMs et tokensUsed ; on garde aussi latencyMs et tokens (anciens noms) par sécurité.
+        long latency = measuredMs;
+        if (node != null && node.hasNonNull("durationMs")) {
+            latency = node.path("durationMs").asLong();
+        } else if (node != null && node.hasNonNull("latencyMs")) {
+            latency = node.path("latencyMs").asLong();
+        }
         String output = node == null ? "" : node.path("output").asText("");
-        int tokens = node == null ? 0 : node.path("tokens").asInt(0);
+        int tokens = 0;
+        if (node != null && node.hasNonNull("tokensUsed")) {
+            tokens = node.path("tokensUsed").asInt(0);
+        } else if (node != null) {
+            tokens = node.path("tokens").asInt(0);
+        }
         return new AgentResponse(output, latency, tokens, tools);
     }
 

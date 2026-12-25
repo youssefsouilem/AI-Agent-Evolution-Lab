@@ -1,4 +1,4 @@
-package com.aiagentlab.benchmark.port;
+package com.aiagentlab.benchmark.client;
 
 /**
  * Demande envoyée à un agent. simulationHint n'est lu que par le simulateur : une vraie implémentation (M1) l'ignore.

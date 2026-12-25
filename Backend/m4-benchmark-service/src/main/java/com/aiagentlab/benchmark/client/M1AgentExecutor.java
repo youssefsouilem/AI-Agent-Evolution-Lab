@@ -1,4 +1,4 @@
-package com.aiagentlab.benchmark.port;
+package com.aiagentlab.benchmark.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

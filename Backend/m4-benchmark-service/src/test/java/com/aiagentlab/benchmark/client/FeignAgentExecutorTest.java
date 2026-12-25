@@ -1,10 +1,9 @@
-package com.aiagentlab.benchmark.port;
+package com.aiagentlab.benchmark.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import com.aiagentlab.benchmark.client.M1Client;
 import com.aiagentlab.benchmark.dto.AgentDTO;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
