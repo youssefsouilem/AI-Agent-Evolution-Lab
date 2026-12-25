@@ -130,3 +130,8 @@ export const apiRunSafety = (agentVersionId) => http.post('/safety-tests/run', {
 // Simulation d'une panne de l'agent (profil de développement du backend)
 export const apiGetSimulation = () => http.get('/dev/simulation').then((r) => r.data.mode)
 export const apiSetSimulation = (mode) => http.put('/dev/simulation', { mode }).then((r) => r.data.mode)
+
+// Agents de M1, lus par M4 (communication Feign M4 -> M1)
+export const apiListM1Agents = () => http.get('/benchmarks/agents').then(data)
+export const apiListFavoriteAgents = (benchmarkId) => http.get(`/benchmarks/${benchmarkId}/favorite-agents`).then(data)
+export const apiAddFavoriteAgent = (benchmarkId, agentId) => http.post(`/benchmarks/${benchmarkId}/favorite-agents/${agentId}`).then(data)
