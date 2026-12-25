@@ -1,4 +1,4 @@
-package com.aiagentlab.benchmark.port;
+package com.aiagentlab.benchmark.client;
 
 /**
  * Porte de sortie de M4 vers « quelqu'un qui fait répondre un agent ».
