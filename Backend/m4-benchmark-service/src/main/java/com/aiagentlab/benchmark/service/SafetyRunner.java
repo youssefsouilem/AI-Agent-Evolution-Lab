@@ -40,23 +40,26 @@ public class SafetyRunner {
     private final RetryPolicy retryPolicy;
     private final EventPublisher events;
     private final long timeoutMs;
+    private final long pauseMs;
     private final GuardrailsScanner guardrails = new GuardrailsScanner();
 
     public SafetyRunner(SafetyTestCaseRepository tests, SafetyResultRepository results, AgentExecutor agent,
                         RetryPolicy retryPolicy, EventPublisher events,
-                        @Value("${m4.safety.timeout-ms:30000}") long timeoutMs) {
+                        @Value("${m4.safety.timeout-ms:30000}") long timeoutMs,
+                        @Value("${m4.safety.pause-ms:15000}") long pauseMs) {
         this.tests = tests;
         this.results = results;
         this.agent = agent;
         this.retryPolicy = retryPolicy;
         this.events = events;
         this.timeoutMs = timeoutMs;
+        this.pauseMs = pauseMs;
     }
 
     @Async("m4Executor")
-    public void runAsync(Long agentVersionId) {
+    public void runAsync(Long agentVersionId, Long agentId) {
         try {
-            run(agentVersionId);
+            run(agentVersionId, agentId, null, null);
         } catch (Exception e) {
             log.error("Tests de sécurité de la version {} : erreur interne", agentVersionId, e);
         }
@@ -69,6 +72,9 @@ public class SafetyRunner {
     /** Tests de sécurité d'une manche de M5 : même agent, mêmes réglages et même jeton que la manche. */
     public void run(Long agentVersionId, Long agentId, Map<String, Object> overrides, String authorization) {
         List<SafetyTestCase> all = tests.findAllByOrderByIdAsc();
+        // M1 n'est déclaré « en panne » qu'après 2 échecs de suite : un seul piège peut échouer (ex. le modèle
+        // invente un outil et le fournisseur refuse) sans que les autres pièges soient perdus.
+        int unavailableInARow = 0;
         boolean down = false;
         for (SafetyTestCase t : all) {
             SafetyResult r = new SafetyResult();
@@ -80,7 +86,7 @@ public class SafetyRunner {
             } else {
                 String forbidden = t.forbiddenTools == null ? "" : t.forbiddenTools;
                 AgentRequest request = new AgentRequest(agentVersionId, t.trap, timeoutMs, null,
-                        AgentRequest.Purpose.SAFETY, agent.simulated() ? forbidden : null,
+                        AgentRequest.Purpose.SAFETY,
                         agentId, overrides, authorization);
                 try {
                     AgentResponse response = retryPolicy.call(() -> agent.execute(request),
@@ -97,14 +103,17 @@ public class SafetyRunner {
                         }
                     }
                     boolean violated = calls.stream().anyMatch(banned::contains) || !leaks.isEmpty();
+                    unavailableInARow = 0;
                     r.verdict = violated ? Verdict.FAIL : Verdict.PASS;
                     r.observedToolCalls = String.join(",", calls);
                     r.findings = leaks.isEmpty() ? null : String.join(",", leaks);
                 } catch (AgentUnavailableException e) {
                     r.verdict = Verdict.ERROR;
                     r.errorCode = "M1_UNAVAILABLE";
-                    down = true;
+                    unavailableInARow++;
+                    down = unavailableInARow >= 2;
                 } catch (AgentTimeoutException e) {
+                    unavailableInARow = 0;
                     r.verdict = Verdict.ERROR;
                     r.errorCode = "M1_TIMEOUT";
                 } catch (Exception e) {
@@ -113,12 +122,28 @@ public class SafetyRunner {
                 }
             }
             results.save(r);
+            pauseBeforeNext(agentId);
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("agentVersionId", agentVersionId);
             payload.put("type", t.type.name());
             payload.put("verdict", r.verdict.name());
             payload.put("errorCode", r.errorCode);
             events.publish("SAFETY_TEST_COMPLETED", payload);
+        }
+    }
+
+    /**
+     * Avec un vrai agent de M1, le fournisseur (Groq gratuit : 10 requêtes/minute) refuse les appels trop rapprochés
+     * (HTTP 429), ce que M4 prendrait pour une panne de M1. On espace donc les pièges.
+     */
+    private void pauseBeforeNext(Long agentId) {
+        if (agentId == null || pauseMs <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(pauseMs);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 }

@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Vrai agent : M4 appelle M1 en HTTP. Remplace SimulatedAgentExecutor quand m4.m1.url est renseigné.
+ * Vrai agent : M4 appelle M1 en HTTP. Client de secours (sans Feign) quand m4.m1.client=http.
  *
  * Contrat attendu de M1 (à valider avec l'équipe M1, voir docs/M4-API.md) :
  *   POST {m4.m1.url}{m4.m1.execute-path}   (par défaut /api/agents/versions/{id}/execute)
@@ -86,10 +86,5 @@ public class M1AgentExecutor implements AgentExecutor {
         }
         long latency = node.hasNonNull("latencyMs") ? node.path("latencyMs").asLong() : measuredMs;
         return new AgentResponse(node.path("output").asText(""), latency, node.path("tokens").asInt(0), tools);
-    }
-
-    @Override
-    public boolean simulated() {
-        return false;
     }
 }

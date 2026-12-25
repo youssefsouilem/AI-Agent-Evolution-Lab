@@ -67,6 +67,22 @@
       ]
     },
     {
+      "username": "maram",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Maram",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "maram-temp-change-me",
+          "temporary": true
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ]
+    },
+    {
       "username": "root",
       "enabled": true,
       "emailVerified": true,

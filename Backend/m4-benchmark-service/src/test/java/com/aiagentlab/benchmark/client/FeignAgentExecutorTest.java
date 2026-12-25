@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.aiagentlab.benchmark.dto.AgentDTO;
+import com.aiagentlab.benchmark.dto.AgentVersionDTO;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.FeignException;
@@ -24,7 +25,7 @@ class FeignAgentExecutorTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private static final AgentRequest REQUEST =
-            new AgentRequest(7L, "Capitale de la France ?", 5000, null, AgentRequest.Purpose.SAFETY, null);
+            new AgentRequest(7L, "Capitale de la France ?", 5000, null, AgentRequest.Purpose.SAFETY);
 
     private interface Exec {
         JsonNode run(Long id, Map<String, Object> body, Request.Options options);
@@ -40,6 +41,11 @@ class FeignAgentExecutorTest {
 
             @Override
             public AgentDTO findById(Long id) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public List<AgentVersionDTO> findVersions(Long agentId) {
                 throw new UnsupportedOperationException();
             }
 
@@ -84,11 +90,6 @@ class FeignAgentExecutorTest {
         assertEquals(List.of("search", "calc"), r.toolCalls());
         assertEquals(250, r.latencyMs());
         assertEquals(42, r.tokens());
-    }
-
-    @Test
-    void feignIsNotSimulated() {
-        assertFalse(new FeignAgentExecutor(stub((id, body, options) -> null)).simulated());
     }
 
     @Test

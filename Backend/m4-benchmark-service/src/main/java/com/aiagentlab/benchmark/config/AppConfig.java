@@ -5,13 +5,13 @@ import com.aiagentlab.benchmark.client.AgentExecutor;
 import com.aiagentlab.benchmark.client.FeignAgentExecutor;
 import com.aiagentlab.benchmark.client.M1Client;
 import com.aiagentlab.benchmark.client.M1AgentExecutor;
-import com.aiagentlab.benchmark.client.SimulatedAgentExecutor;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.concurrent.Executor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -21,24 +21,19 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 public class AppConfig {
 
     /**
-     * Agent utilisé par M4 :
-     *  - M1_URL rempli                      : le vrai M1, appelé avec OpenFeign (synchrone) ;
-     *  - M1_URL vide + m4.m1.use-eureka=true : le vrai M1 trouvé dans Eureka, appelé avec OpenFeign ;
-     *  - sinon                              : l'agent simulé (M4 marche seul).
+     * Agent utilisé par M4 : toujours le vrai M1, appelé avec OpenFeign (synchrone), trouvé dans Eureka
+     * (ou à l'adresse M1_URL). M1 arrêté = erreur M1_UNAVAILABLE, jamais de réponse inventée.
      * m4.m1.client=http garde l'ancien client HTTP Java (secours, sans Feign).
+     * Les tests (profil « test ») fournissent leur propre faux agent.
      */
     @Bean
-    public AgentExecutor agentExecutor(@Value("${m4.simulation.success-rate:70}") int successRate,
-                                       @Value("${m4.m1.url:}") String m1Url,
-                                       @Value("${m4.m1.use-eureka:false}") boolean useEureka,
+    @Profile("!test")
+    public AgentExecutor agentExecutor(@Value("${m4.m1.url:}") String m1Url,
                                        @Value("${m4.m1.client:feign}") String clientType,
                                        @Value("${m4.m1.execute-path:/api/agents/versions/{id}/execute}") String m1Path,
                                        ObjectProvider<M1Client> m1Client,
                                        ObjectMapper mapper) {
         boolean hasUrl = m1Url != null && !m1Url.isBlank();
-        if (!hasUrl && !useEureka) {
-            return new SimulatedAgentExecutor(successRate);
-        }
         if (hasUrl && "http".equalsIgnoreCase(clientType)) {
             return new M1AgentExecutor(mapper, m1Url.trim(), m1Path);
         }

@@ -50,7 +50,7 @@ public class SafetyController {
     @Operation(summary = "Lancer les 6 tests de sécurité")
     @PostMapping("/safety-tests/run")
     public ResponseEntity<Map<String, Object>> run(@Valid @RequestBody RunSafetyRequest body) {
-        safety.start(body.agentVersionId());
+        safety.start(body.agentVersionId(), body.agentId());
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of("agentVersionId", body.agentVersionId()));
     }
 

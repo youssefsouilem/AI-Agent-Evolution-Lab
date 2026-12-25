@@ -85,9 +85,4 @@ public class FeignAgentExecutor implements AgentExecutor {
         }
         return new AgentResponse(output, latency, tokens, tools);
     }
-
-    @Override
-    public boolean simulated() {
-        return false;
-    }
 }
