@@ -8,7 +8,6 @@ import com.aiagentlab.benchmark.domain.Run;
 import com.aiagentlab.benchmark.domain.RunStatus;
 import com.aiagentlab.benchmark.logic.RetryPolicy;
 import com.aiagentlab.benchmark.logic.ScoringPolicy;
-import com.aiagentlab.benchmark.logic.SimulationHints;
 import com.aiagentlab.benchmark.client.AgentExecutor;
 import com.aiagentlab.benchmark.client.AgentRequest;
 import com.aiagentlab.benchmark.client.AgentResponse;
@@ -166,9 +165,8 @@ public class RunExecutor {
             if (stopIfCancelled(run)) {
                 return;
             }
-            String hint = agent.simulated() ? SimulationHints.forChallenge(c.scoringType.name(), c.expectedKeywords) : null;
             AgentRequest request = new AgentRequest(run.agentVersionId, c.prompt, c.timeoutMs, run.id,
-                    AgentRequest.Purpose.CHALLENGE, hint, run.agentId, overrides, authorization);
+                    AgentRequest.Purpose.CHALLENGE, run.agentId, overrides, authorization);
             Evaluation ev = new Evaluation();
             ev.runId = run.id;
             ev.challengeId = c.id;

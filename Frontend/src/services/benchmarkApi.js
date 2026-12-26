@@ -115,7 +115,9 @@ export const apiUpdateChallenge = (benchmarkId, challengeId, patch) => http.patc
 export const apiDeleteBenchmark = (id) => http.delete(`/benchmarks/${id}`)
 
 export const apiListRuns = () => http.get('/benchmarks/runs').then((r) => r.data.map(toRun))
-export const apiStartRun = (benchmarkId, agentVersionId) => http.post('/benchmarks/runs', { benchmarkId, agentVersionId }).then(data)
+// agentId (facultatif) : agent de M1 ; avec lui M4 appelle la vraie route de M1 (POST /api/agents/{id}/execute)
+export const apiStartRun = (benchmarkId, agentVersionId, agentId) =>
+  http.post('/benchmarks/runs', { benchmarkId, agentVersionId, ...(agentId ? { agentId } : {}) }).then(data)
 export const apiRetryRun = (runId) => http.post(`/benchmarks/runs/${runId}/retry`).then(data)
 export const apiDeleteRun = (runId) => http.delete(`/benchmarks/runs/${runId}`)
 export const apiRanking = (benchmarkId) => http.get(`/benchmarks/${benchmarkId}/results`).then(data)
@@ -125,8 +127,13 @@ export const apiCreateRequest = (benchmarkId, type) => http.post(`/benchmarks/${
 export const apiDecide = (id, accept, reason) => http.post(`/requests/${id}/decision`, { accept, reason }).then(data)
 
 export const apiSafetyReport = (agentVersionId, since = 0) => http.get('/safety-results', { params: { agentVersionId } }).then((r) => toSafety(r.data, since))
-export const apiRunSafety = (agentVersionId) => http.post('/safety-tests/run', { agentVersionId }).then(data)
+export const apiRunSafety = (agentVersionId, agentId) =>
+  http.post('/safety-tests/run', { agentVersionId, ...(agentId ? { agentId } : {}) }).then(data)
 
 // Simulation d'une panne de l'agent (profil de développement du backend)
-export const apiGetSimulation = () => http.get('/dev/simulation').then((r) => r.data.mode)
-export const apiSetSimulation = (mode) => http.put('/dev/simulation', { mode }).then((r) => r.data.mode)
+
+// Agents de M1, lus par M4 (communication Feign M4 -> M1)
+export const apiListM1Agents = () => http.get('/benchmarks/agents').then(data)
+export const apiListFavoriteAgents = (benchmarkId) => http.get(`/benchmarks/${benchmarkId}/favorite-agents`).then(data)
+export const apiAddFavoriteAgent = (benchmarkId, agentId) => http.post(`/benchmarks/${benchmarkId}/favorite-agents/${agentId}`).then(data)
+export const apiListAgentVersions = (agentId) => http.get(`/benchmarks/agents/${agentId}/versions`).then(data)

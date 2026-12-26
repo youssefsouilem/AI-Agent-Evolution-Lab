@@ -3,6 +3,7 @@ package com.aiagentlab.benchmark.service;
 import com.aiagentlab.benchmark.client.M1Client;
 import com.aiagentlab.benchmark.domain.Benchmark;
 import com.aiagentlab.benchmark.dto.AgentDTO;
+import com.aiagentlab.benchmark.dto.AgentVersionDTO;
 import com.aiagentlab.benchmark.repository.BenchmarkRepository;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -28,6 +29,10 @@ public class M1AgentService {
 
     public AgentDTO getAgentById(Long id) {
         return m1Client.findById(id);
+    }
+
+    public List<AgentVersionDTO> getVersions(Long agentId) {
+        return m1Client.findVersions(agentId);
     }
 
     @Transactional(readOnly = true)

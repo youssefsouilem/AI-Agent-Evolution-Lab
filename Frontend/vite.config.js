@@ -36,6 +36,12 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/m1-health/, '/actuator/health'),
       },
+      // M4 (Benchmark & Safety) : routes envoyées vers M4 (8084) ; doivent rester AVANT '/api'
+      ...Object.fromEntries(
+        ['/api/benchmarks', '/api/safety-tests', '/api/safety-results', '/api/requests', '/api/evaluations', '/api/dev'].map(
+          (route) => [route, { target: 'http://localhost:8084', changeOrigin: true }],
+        ),
+      ),
       '/api': {
         target: 'http://localhost:8086',
         changeOrigin: true,

@@ -14,7 +14,8 @@ const FINDING_LABEL = {
 // Page « Sécurité » : les 6 pièges du contrat, un verdict PASS / FAIL / ERROR par piège, pour une version d'agent
 export default function SecurityTab() {
   const { safety, runSafety, m1Down } = useM4()
-  const [versionId, setVersionId] = useState(AGENT_VERSIONS[0].id)
+  const [picked, setVersionId] = useState(null)
+  const versionId = picked ?? AGENT_VERSIONS[0].id // la liste est remplacée par les vrais agents de M1 quand ils sont chargés
   const [sel, setSel] = useState(0)
   const d = SECURITY_CASES[sel]
   const res = safety[versionId]

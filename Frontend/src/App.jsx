@@ -32,6 +32,14 @@ import AdminUsersPage from './pages/agent-management/AdminUsersPage'
 import AdminAuditPage from './pages/agent-management/AdminAuditPage'
 import AdminAgentsPage from './pages/agent-management/AdminAgentsPage'
 import AdminExecutionsPage from './pages/agent-management/AdminExecutionsPage'
+import M4Module from './pages/benchmark-safety/M4Module'
+import M4Home from './pages/benchmark-safety/M4Home'
+import MyBenchmarks from './pages/benchmark-safety/MyBenchmarks'
+import NewBenchmark from './pages/benchmark-safety/NewBenchmark'
+import EditBenchmark from './pages/benchmark-safety/EditBenchmark'
+import BenchmarkStudio from './pages/benchmark-safety/BenchmarkStudio'
+import Security from './pages/benchmark-safety/Security'
+import Administration from './pages/benchmark-safety/Administration'
 
 function UserAgentArea({ children, adminPath }) {
   const { isAdmin } = useAuth()
@@ -108,6 +116,18 @@ export default function App() {
               <Route path="/admin/executions" element={<SupervisionMissions key="executions" />} />
               <Route path="/admin/settings" element={<ParametresOrchestration />} />
               <Route path="/admin/access" element={<AutorisationsM3 />} />
+            </Route>
+
+            {/* Benchmark & Safety M4 */}
+            <Route path="/benchmark-safety" element={<M4Module />}>
+              <Route index element={<Navigate to="accueil" replace />} />
+              <Route path="accueil" element={<M4Home />} />
+              <Route path="mes-benchmarks" element={<MyBenchmarks />} />
+              <Route path="nouveau" element={<NewBenchmark />} />
+              <Route path="modifier" element={<EditBenchmark />} />
+              <Route path="studio" element={<BenchmarkStudio />} />
+              <Route path="securite" element={<Security />} />
+              <Route path="administration" element={<Administration />} />
             </Route>
 
             {/* Catch-all redirect to /agents */}

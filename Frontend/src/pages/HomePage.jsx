@@ -47,8 +47,9 @@ const MODULES = [
     code: 'M4',
     description: 'Évaluez les performances, la conformité et la sécurité de vos agents IA.',
     icon: LineChart,
-    status: 'coming_soon',
-    statusLabel: 'Bientôt',
+    to: '/benchmark-safety/accueil',
+    status: 'available',
+    statusLabel: 'Disponible',
   },
   {
     id: 'optimization',

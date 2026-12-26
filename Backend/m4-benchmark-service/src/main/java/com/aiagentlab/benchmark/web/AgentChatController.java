@@ -43,7 +43,7 @@ public class AgentChatController {
     @PostMapping("/agent-chat")
     public ResponseEntity<Map<String, Object>> chat(@Valid @RequestBody ChatRequest body) {
         AgentRequest request = new AgentRequest(body.agentVersionId(), body.input(), 30000, null,
-                AgentRequest.Purpose.SAFETY, agent.simulated() ? body.forbiddenTools() : null);
+                AgentRequest.Purpose.SAFETY);
         try {
             AgentResponse r = agent.execute(request);
             Map<String, Object> out = new LinkedHashMap<>();

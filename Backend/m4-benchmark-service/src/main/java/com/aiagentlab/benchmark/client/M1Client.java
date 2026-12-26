@@ -1,6 +1,7 @@
 package com.aiagentlab.benchmark.client;
 
 import com.aiagentlab.benchmark.dto.AgentDTO;
+import com.aiagentlab.benchmark.dto.AgentVersionDTO;
 import com.fasterxml.jackson.databind.JsonNode;
 import feign.Request;
 import java.util.List;
@@ -40,6 +41,10 @@ public interface M1Client {
     /** Comme findById(id) du TP : un agent de M1 par son identifiant. */
     @GetMapping("${m4.m1.agents-path:/api/agents}/{id}")
     AgentDTO findById(@PathVariable("id") Long id);
+
+    /** Les versions d'un agent de M1 (route réelle : GET /api/agents/{agentId}/versions). */
+    @GetMapping("${m4.m1.agents-path:/api/agents}/{agentId}/versions")
+    List<AgentVersionDTO> findVersions(@PathVariable("agentId") Long agentId);
 
     /** Le délai (Request.Options) est choisi à chaque appel : 30 s pour la sécurité, autre valeur pour les défis. */
     @PostMapping("${m4.m1.execute-path:/api/agents/versions/{id}/execute}")

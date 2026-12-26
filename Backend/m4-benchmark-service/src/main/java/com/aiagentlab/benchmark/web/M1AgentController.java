@@ -1,6 +1,7 @@
 package com.aiagentlab.benchmark.web;
 
 import com.aiagentlab.benchmark.dto.AgentDTO;
+import com.aiagentlab.benchmark.dto.AgentVersionDTO;
 import com.aiagentlab.benchmark.service.M1AgentService;
 import feign.FeignException;
 import io.swagger.v3.oas.annotations.Operation;
@@ -34,6 +35,12 @@ public class M1AgentController {
     @Operation(summary = "Un agent de M1 par id (appel Feign)")
     public AgentDTO getAgentById(@PathVariable("id") Long id) {
         return m1AgentService.getAgentById(id);
+    }
+
+    @GetMapping("/agents/{id}/versions")
+    @Operation(summary = "Versions d'un agent de M1 (appel Feign)")
+    public List<AgentVersionDTO> getAgentVersions(@PathVariable("id") Long id) {
+        return m1AgentService.getVersions(id);
     }
 
     @GetMapping("/{id}/favorite-agents")
