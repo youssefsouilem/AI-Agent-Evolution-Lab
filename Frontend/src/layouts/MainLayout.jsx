@@ -36,21 +36,32 @@ export default function MainLayout() {
 
   const isMissionRoute = /^\/(missions|studio|executions|history)(\/|$)/.test(location.pathname) || /^\/admin(?:$|\/(missions|executions|settings|access)(?:\/|$))/.test(location.pathname)
   const isMonitoringRoute = location.pathname.startsWith('/monitoring')
+  const isBenchmarkRoute = location.pathname.startsWith('/benchmark-safety')
 
   const [agentsExpanded, setAgentsExpanded] = useState(true)
   const [missionsExpanded, setMissionsExpanded] = useState(false)
   const [monitoringExpanded, setMonitoringExpanded] = useState(false)
+  const [benchmarkExpanded, setBenchmarkExpanded] = useState(false)
 
   // Auto-expand active group
   useEffect(() => {
     if (isAgentRoute) setAgentsExpanded(true)
     if (isMissionRoute) setMissionsExpanded(true)
     if (isMonitoringRoute) setMonitoringExpanded(true)
-  }, [isAgentRoute, isMissionRoute, isMonitoringRoute])
+    if (isBenchmarkRoute) setBenchmarkExpanded(true)
+  }, [isAgentRoute, isMissionRoute, isMonitoringRoute, isBenchmarkRoute])
 
   const missionLinks = isAdmin
     ? [['/admin', 'Vue d’ensemble'], ['/admin/missions', 'Toutes les missions'], ['/admin/executions', 'Supervision des exécutions'], ['/admin/settings', 'Paramètres d’orchestration'], ['/admin/access', 'Autorisations']]
     : [['/missions/overview', 'Accueil'], ['/missions', 'Mes missions'], ['/studio', 'Mission Studio'], ['/executions', 'Exécutions'], ['/history', 'Historique']]
+
+  const benchmarkLinks = [
+    ['/benchmark-safety/accueil', 'Studio'],
+    ['/benchmark-safety/mes-benchmarks', 'Mes benchmarks'],
+    ['/benchmark-safety/securite', 'Sécurité'],
+    ['/benchmark-safety/nouveau', 'Nouveau benchmark'],
+    ...(isAdmin ? [['/benchmark-safety/administration', 'Administration']] : []),
+  ]
 
   const isMock = import.meta.env.VITE_USE_MOCK === 'true'
   const agentLinks = isAdmin
@@ -187,13 +198,32 @@ export default function MainLayout() {
               )}
             </div>
 
-            {/* 5. Benchmark & Safety (M4) - Disabled */}
-            <div className="m6-nav-item-disabled" title="Module M4 en cours de développement">
-              <div className="m6-nav-item-content">
+            {/* 5. Benchmark & Safety (M4) - Expandable */}
+            <div className="m6-nav-group">
+              <button
+                type="button"
+                className={`m6-group-header ${isBenchmarkRoute ? 'group-active' : ''}`}
+                onClick={() => setBenchmarkExpanded(!benchmarkExpanded)}
+                aria-expanded={benchmarkExpanded}
+              >
                 <BarChart2 size={18} />
                 <span>Benchmark & Safety</span>
-              </div>
-              <span className="m6-pill-badge">Bientôt</span>
+                <ChevronDown
+                  size={14}
+                  className={`m6-chevron ${benchmarkExpanded ? 'expanded' : ''}`}
+                />
+              </button>
+
+              {benchmarkExpanded && (
+                <div className="m6-sub-nav">
+                  {benchmarkLinks.map(([path, label]) => (
+                    <NavLink key={path} to={path} end onClick={() => setMobileOpen(false)}
+                      className={({ isActive }) => isActive ? 'active' : ''}>
+                      <span>{label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* 6. Optimisation (M5) - Disabled */}

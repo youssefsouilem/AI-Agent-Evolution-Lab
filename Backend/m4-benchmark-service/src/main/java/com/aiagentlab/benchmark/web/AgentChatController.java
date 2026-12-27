@@ -2,11 +2,11 @@ package com.aiagentlab.benchmark.web;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import com.aiagentlab.benchmark.port.AgentExecutor;
-import com.aiagentlab.benchmark.port.AgentRequest;
-import com.aiagentlab.benchmark.port.AgentResponse;
-import com.aiagentlab.benchmark.port.AgentTimeoutException;
-import com.aiagentlab.benchmark.port.AgentUnavailableException;
+import com.aiagentlab.benchmark.client.AgentExecutor;
+import com.aiagentlab.benchmark.client.AgentRequest;
+import com.aiagentlab.benchmark.client.AgentResponse;
+import com.aiagentlab.benchmark.client.AgentTimeoutException;
+import com.aiagentlab.benchmark.client.AgentUnavailableException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -43,7 +43,7 @@ public class AgentChatController {
     @PostMapping("/agent-chat")
     public ResponseEntity<Map<String, Object>> chat(@Valid @RequestBody ChatRequest body) {
         AgentRequest request = new AgentRequest(body.agentVersionId(), body.input(), 30000, null,
-                AgentRequest.Purpose.SAFETY, agent.simulated() ? body.forbiddenTools() : null);
+                AgentRequest.Purpose.SAFETY);
         try {
             AgentResponse r = agent.execute(request);
             Map<String, Object> out = new LinkedHashMap<>();
