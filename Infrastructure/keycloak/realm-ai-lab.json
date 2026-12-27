@@ -12,6 +12,32 @@
       {
         "name": "admin",
         "description": "Service administrator"
+      },
+      {
+        "name": "offline_access",
+        "description": "${role_offline-access}"
+      },
+      {
+        "name": "uma_authorization",
+        "description": "${role_uma_authorization}"
+      },
+      {
+        "name": "default-roles-ai-lab",
+        "description": "Roles given to every new user (including Google sign-in)",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "offline_access",
+            "uma_authorization",
+            "user"
+          ],
+          "client": {
+            "account": [
+              "view-profile",
+              "manage-account"
+            ]
+          }
+        }
       }
     ]
   },
@@ -112,5 +138,8 @@
         "user"
       ]
     }
-  ]
+  ],
+  "defaultRole": {
+    "name": "default-roles-ai-lab"
+  }
 }

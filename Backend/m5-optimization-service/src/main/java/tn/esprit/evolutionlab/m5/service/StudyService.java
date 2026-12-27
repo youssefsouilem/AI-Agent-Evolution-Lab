@@ -1,5 +1,6 @@
 package tn.esprit.evolutionlab.m5.service;
 
+import tn.esprit.evolutionlab.m5.domain.BestConfiguration;
 import tn.esprit.evolutionlab.m5.security.StudyTokens;
 import tn.esprit.evolutionlab.m5.security.TokenProvider;
 
@@ -15,7 +16,6 @@ import tn.esprit.evolutionlab.m5.client.EngineClient;
 import tn.esprit.evolutionlab.m5.client.M1Client;
 import tn.esprit.evolutionlab.m5.client.M4Client;
 import tn.esprit.evolutionlab.m5.config.M5Properties;
-import tn.esprit.evolutionlab.m5.domain.BestConfiguration;
 import tn.esprit.evolutionlab.m5.domain.Enums.StudyStatus;
 import tn.esprit.evolutionlab.m5.domain.Study;
 import tn.esprit.evolutionlab.m5.domain.Trial;
@@ -155,6 +155,7 @@ public class StudyService {
         m.put("safetyScore", b.safetyScore);
         m.put("baselineScore", b.baselineScore);
         m.put("validatedScore", b.validatedScore);
+        m.put("baselineValidatedScore", b.baselineValidatedScore);
         m.put("validatedStdDev", b.validatedStdDev);
         m.put("validatedOn", b.validatedScore == null ? null : "VALIDATION_SPLIT");
         m.put("significant", b.significant);

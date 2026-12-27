@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { clearCapabilitiesCache, getMe } from '../../services/agentApi'
+import { AUTH_ENABLED, getKeycloakUser, logoutKeycloak } from '../../services/keycloak'
 
 /**
  * Authentication, Role and Quota Context for AI-Agent-Evolution-Lab.
@@ -11,10 +12,8 @@ import { clearCapabilitiesCache, getMe } from '../../services/agentApi'
  * The backend microservice M1 enforces all authorization, read-only mode, and quota limits
  * (returning 403 AGENT_QUOTA_EXCEEDED, 403 ADMIN_READ_ONLY, etc.).
  *
- * TODO (Keycloak integration in production):
- * In production with Keycloak, user identity and roles will be extracted from
- * the JWT token claim (realm_access.roles contains "admin" or "ROLE_ADMIN").
- * In dev / mock mode, identity is negotiated via GET /api/me and dev headers.
+ * Identity and role come from the Keycloak token (realm_access.roles, see services/keycloak.js).
+ * In demo mode only (VITE_USE_MOCK=true), the role can still be switched from the user menu.
  */
 
 const ROLE_STORAGE_KEY = 'evolution-lab-role'
@@ -37,6 +36,15 @@ const AuthContext = createContext({
 
 export function AuthProvider({ children }) {
   const [role, setRoleState] = useState(() => {
+    if (AUTH_ENABLED) {
+      const keycloakRole = getKeycloakUser().role
+      try {
+        localStorage.setItem(ROLE_STORAGE_KEY, keycloakRole)
+      } catch {
+        // ignore
+      }
+      return keycloakRole
+    }
     try {
       return localStorage.getItem(ROLE_STORAGE_KEY) || 'USER'
     } catch {
@@ -53,7 +61,7 @@ export function AuthProvider({ children }) {
       const data = await getMe()
       if (data) {
         setProfile(data)
-        if (data.role && data.role !== role) {
+        if (!AUTH_ENABLED && data.role && data.role !== role) {
           setRoleState(data.role)
           try {
             localStorage.setItem(ROLE_STORAGE_KEY, data.role)
@@ -100,6 +108,7 @@ export function AuthProvider({ children }) {
   }, [refreshProfile])
 
   const setRole = (newRole) => {
+    if (AUTH_ENABLED) return // le rôle est donné par Keycloak
     const validRole = newRole === 'ADMIN' ? 'ADMIN' : 'USER'
     setRoleState(validRole)
     try {
@@ -126,16 +135,22 @@ export function AuthProvider({ children }) {
     }
     setRoleState('USER')
     clearCapabilitiesCache()
+    if (AUTH_ENABLED) {
+      logoutKeycloak()
+      return
+    }
     setToast('Déconnexion effectuée (session réinitialisée)')
   }
 
   const clearToast = () => setToast(null)
 
-  const user = {
-    id: profile?.userId || 'dev-user',
-    name: profile?.displayName || (isAdmin ? 'Administrateur' : 'Utilisateur'),
-    role,
-  }
+  const user = AUTH_ENABLED
+    ? { ...getKeycloakUser(), role }
+    : {
+        id: profile?.userId || 'dev-user',
+        name: profile?.displayName || (isAdmin ? 'Administrateur' : 'Utilisateur'),
+        role,
+      }
 
   const limits = profile?.limits ?? { maxAgents: isAdmin ? null : 5 }
   const usage = profile?.usage ?? { agents: 0 }

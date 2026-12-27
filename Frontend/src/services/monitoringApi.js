@@ -1,9 +1,16 @@
 import axios from 'axios'
+import { getAccessToken } from './authToken.js'
 
 const client = axios.create({
   baseURL: import.meta.env.DEV ? '' : (import.meta.env.VITE_MONITORING_API_URL || 'http://localhost:8086'),
   headers: { 'Content-Type': 'application/json' },
   timeout: 30000,
+})
+
+client.interceptors.request.use(async (config) => {
+  const token = await getAccessToken()
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
 })
 
 // Picks the most readable sentence from an error body: Spring's default body starts with a timestamp,

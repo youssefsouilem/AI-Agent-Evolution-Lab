@@ -1,3 +1,5 @@
+import { getAccessToken } from './authToken.js'
+
 export class ApiError extends Error {
   constructor(status, message, errorCode = null, details = null) {
     super(message)
@@ -9,11 +11,6 @@ export class ApiError extends Error {
     this.usage = details?.usage ?? null
     this.details = details
   }
-}
-
-function getToken() {
-  // Placeholder for future Keycloak JWT token retrieval
-  return null
 }
 
 function getDevHeaders() {
@@ -78,7 +75,7 @@ function getErrorMessage(status, body) {
 }
 
 async function request(url, options = {}) {
-  const token = getToken()
+  const token = await getAccessToken()
   const devHeaders = getDevHeaders()
 
   const headers = {
@@ -121,7 +118,7 @@ async function request(url, options = {}) {
 }
 
 async function requestWithHeaders(url, options = {}) {
-  const token = getToken()
+  const token = await getAccessToken()
   const devHeaders = getDevHeaders()
 
   const headers = {
@@ -195,9 +192,12 @@ export async function getCapabilities() {
     return cachedCapabilities
   }
 
+  const token = await getAccessToken()
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : {}
+
   try {
     const meRes = await fetch('/api/me', {
-      headers: { 'Content-Type': 'application/json', ...getDevHeaders() },
+      headers: { 'Content-Type': 'application/json', ...authHeaders, ...getDevHeaders() },
     })
     if (meRes.status === 200) {
       const data = await meRes.json()
@@ -214,7 +214,7 @@ export async function getCapabilities() {
 
   try {
     const response = await fetch('/api/executions?size=1', {
-      headers: { 'Content-Type': 'application/json', ...getDevHeaders() },
+      headers: { 'Content-Type': 'application/json', ...authHeaders, ...getDevHeaders() },
     })
     if (response.status === 200) {
       cachedCapabilities = {

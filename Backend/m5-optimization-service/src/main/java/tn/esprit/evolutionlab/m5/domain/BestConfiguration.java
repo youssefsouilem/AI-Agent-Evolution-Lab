@@ -19,6 +19,8 @@ public class BestConfiguration {
     @Column(name = "baseline_score") public Double baselineScore;
     @Column(name = "validated_score") public Double validatedScore;
     @Column(name = "validated_std_dev") public Double validatedStdDev;
+    /** Score des réglages de départ sur les mêmes cas de validation : c'est lui qu'on compare à validatedScore. */
+    @Column(name = "baseline_validated_score") public Double baselineValidatedScore;
     public Boolean significant;
     @Column(name = "safety_score") public Double safetyScore;
     @JdbcTypeCode(SqlTypes.JSON) public List<Map<String, Object>> importance;

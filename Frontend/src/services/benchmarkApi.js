@@ -1,14 +1,15 @@
 import axios from 'axios'
+import { getAccessToken } from './authToken.js'
 
 // M4 : toutes les requêtes passent par la Gateway (préfixe /api)
 const http = axios.create({ baseURL: '/api' })
 
-// Identité envoyée à M4 (provisoire : en-têtes X-User / X-Role ; plus tard la Gateway fournira le jeton Keycloak)
+// M4 lit l'identité dans le jeton Keycloak. Les en-têtes X-User / X-Role ne servent que si la sécurité de M4 est désactivée.
 const identity = { user: 'maram', role: 'USER' }
 export const setIdentity = (user, isAdmin) => { identity.user = user; identity.role = isAdmin ? 'ADMIN' : 'USER' }
 
-http.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token')
+http.interceptors.request.use(async (config) => {
+  const token = await getAccessToken()
   if (token) config.headers.Authorization = `Bearer ${token}`
   config.headers['X-User'] = identity.user
   config.headers['X-Role'] = identity.role

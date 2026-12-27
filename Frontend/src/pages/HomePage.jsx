@@ -57,8 +57,9 @@ const MODULES = [
     code: 'M5',
     description: 'Optimisation bayésienne des prompts et hyperparamètres via Optuna.',
     icon: Sparkles,
-    status: 'coming_soon',
-    statusLabel: 'Bientôt',
+    to: '/optimizations',
+    status: 'available',
+    statusLabel: 'Disponible',
   },
   {
     id: 'monitoring',

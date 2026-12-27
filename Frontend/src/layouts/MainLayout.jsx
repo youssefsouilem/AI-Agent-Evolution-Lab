@@ -37,11 +37,13 @@ export default function MainLayout() {
   const isMissionRoute = /^\/(missions|studio|executions|history)(\/|$)/.test(location.pathname) || /^\/admin(?:$|\/(missions|executions|settings|access)(?:\/|$))/.test(location.pathname)
   const isMonitoringRoute = location.pathname.startsWith('/monitoring')
   const isBenchmarkRoute = location.pathname.startsWith('/benchmark-safety')
+  const isOptimizationRoute = location.pathname.startsWith('/optimizations')
 
   const [agentsExpanded, setAgentsExpanded] = useState(true)
   const [missionsExpanded, setMissionsExpanded] = useState(false)
   const [monitoringExpanded, setMonitoringExpanded] = useState(false)
   const [benchmarkExpanded, setBenchmarkExpanded] = useState(false)
+  const [optimizationExpanded, setOptimizationExpanded] = useState(false)
 
   // Auto-expand active group
   useEffect(() => {
@@ -49,7 +51,8 @@ export default function MainLayout() {
     if (isMissionRoute) setMissionsExpanded(true)
     if (isMonitoringRoute) setMonitoringExpanded(true)
     if (isBenchmarkRoute) setBenchmarkExpanded(true)
-  }, [isAgentRoute, isMissionRoute, isMonitoringRoute, isBenchmarkRoute])
+    if (isOptimizationRoute) setOptimizationExpanded(true)
+  }, [isAgentRoute, isMissionRoute, isMonitoringRoute, isBenchmarkRoute, isOptimizationRoute])
 
   const missionLinks = isAdmin
     ? [['/admin', 'Vue d’ensemble'], ['/admin/missions', 'Toutes les missions'], ['/admin/executions', 'Supervision des exécutions'], ['/admin/settings', 'Paramètres d’orchestration'], ['/admin/access', 'Autorisations']]
@@ -62,6 +65,10 @@ export default function MainLayout() {
     ['/benchmark-safety/nouveau', 'Nouveau benchmark'],
     ...(isAdmin ? [['/benchmark-safety/administration', 'Administration']] : []),
   ]
+
+  const optimizationLinks = isAdmin
+    ? [['/optimizations/admin', 'Vue d’ensemble'], ['/optimizations/admin/studies', 'Toutes les études'], ['/optimizations/admin/services', 'Services']]
+    : [['/optimizations', 'Accueil'], ['/optimizations/list', 'Mes optimisations'], ['/optimizations/new', 'Nouvelle optimisation'], ['/optimizations/active', 'Suivi en direct']]
 
   const isMock = import.meta.env.VITE_USE_MOCK === 'true'
   const agentLinks = isAdmin
@@ -226,13 +233,32 @@ export default function MainLayout() {
               )}
             </div>
 
-            {/* 6. Optimisation (M5) - Disabled */}
-            <div className="m6-nav-item-disabled" title="Module M5 en cours de développement">
-              <div className="m6-nav-item-content">
+            {/* 6. Optimisation (M5) - Expandable */}
+            <div className="m6-nav-group">
+              <button
+                type="button"
+                className={`m6-group-header ${isOptimizationRoute ? 'group-active' : ''}`}
+                onClick={() => setOptimizationExpanded(!optimizationExpanded)}
+                aria-expanded={optimizationExpanded}
+              >
                 <Sparkles size={18} />
                 <span>Optimisation</span>
-              </div>
-              <span className="m6-pill-badge">Bientôt</span>
+                <ChevronDown
+                  size={14}
+                  className={`m6-chevron ${optimizationExpanded ? 'expanded' : ''}`}
+                />
+              </button>
+
+              {optimizationExpanded && (
+                <div className="m6-sub-nav">
+                  {optimizationLinks.map(([path, label]) => (
+                    <NavLink key={path} to={path} end onClick={() => setMobileOpen(false)}
+                      className={({ isActive }) => isActive ? 'active' : ''}>
+                      <span>{label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* 7. Monitoring (M6) - Expandable / Working */}
@@ -349,19 +375,21 @@ export default function MainLayout() {
 
                 <div className="m6-user-menu-divider" />
 
-                <button
-                  type="button"
-                  className="m6-user-menu-item"
-                  onClick={() => {
-                    toggleRole()
-                    setUserMenuOpen(false)
-                  }}
-                >
-                  <UserCheck size={14} />
-                  <span>
-                    Changer de rôle (démo) → {isAdmin ? 'Utilisateur' : 'Administrateur'}
-                  </span>
-                </button>
+                {isMock && (
+                  <button
+                    type="button"
+                    className="m6-user-menu-item"
+                    onClick={() => {
+                      toggleRole()
+                      setUserMenuOpen(false)
+                    }}
+                  >
+                    <UserCheck size={14} />
+                    <span>
+                      Changer de rôle (démo) → {isAdmin ? 'Utilisateur' : 'Administrateur'}
+                    </span>
+                  </button>
+                )}
 
                 <button
                   type="button"
