@@ -1,4 +1,3 @@
-import { getAccessToken } from './authToken'
 import axios from 'axios'
 import { getAccessToken } from './authToken.js'
 
@@ -36,16 +35,16 @@ const FALLBACK = {
 }
 
 client.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    const status = error.response?.status
-    const data = error.response?.data
-    const fields = data && typeof data === 'object' ? data : {}
-    let message
-    if (!error.response) message = error.code === 'ECONNABORTED' ? 'Le service met trop de temps à répondre.' : 'Service indisponible : vérifiez que le backend est démarré.'
-    else message = readableMessage(data) || FALLBACK[status] || error.response.statusText || 'Une erreur est survenue.'
-    return Promise.reject({ status, message, fields })
-  },
+    (response) => response,
+    (error) => {
+      const status = error.response?.status
+      const data = error.response?.data
+      const fields = data && typeof data === 'object' ? data : {}
+      let message
+      if (!error.response) message = error.code === 'ECONNABORTED' ? 'Le service met trop de temps à répondre.' : 'Service indisponible : vérifiez que le backend est démarré.'
+      else message = readableMessage(data) || FALLBACK[status] || error.response.statusText || 'Une erreur est survenue.'
+      return Promise.reject({ status, message, fields })
+    },
 )
 
 const request = (method, url, data, config) => client({ method, url, data, ...config }).then((res) => res.data)
