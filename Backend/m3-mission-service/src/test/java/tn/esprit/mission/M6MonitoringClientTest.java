@@ -105,7 +105,7 @@ class M6MonitoringClientTest {
 
     @Test void serviceFailureNeverBecomesANormalDiagnosis() {
         var request=Request.create(Request.HttpMethod.POST,"http://localhost/api/anomaly-checks",Map.of(),null,StandardCharsets.UTF_8,null);
-        for(int status:new int[]{400,503}) {
+        for(int status:new int[]{400,401,403,503}) {
             doThrow(FeignException.errorStatus("check",Response.builder().status(status).reason("failure").request(request).build())).when(api).check(any());
             if(status==400) assertThrows(MonitoringContractException.class,()->client.detect(metrics));
             else assertThrows(MonitoringUnavailableException.class,()->client.detect(metrics));

@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
+      '/m7-api': {target: 'http://localhost:8089', changeOrigin: true, rewrite: path => path.replace(/^\/m7-api/, '/m7')},
       '/m3-api': {
         target: 'http://localhost:8083',
         changeOrigin: true,

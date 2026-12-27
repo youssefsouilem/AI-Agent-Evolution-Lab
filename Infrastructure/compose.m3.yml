@@ -54,24 +54,16 @@ services:
       AI_ROUTER_AGENT_ID: ${M3_AI_ROUTER_AGENT_ID:-}
       AI_ROUTER_VERSION_ID: ${M3_AI_ROUTER_VERSION_ID:-}
       EVENTS_ENABLED: ${M3_EVENTS_ENABLED:-false}
+      NOTIFICATIONS_ENABLED: ${M3_NOTIFICATIONS_ENABLED:-false}
       EVENTS_EXCHANGE: ${M3_EVENTS_EXCHANGE:-mission.events}
       EVENTS_ROUTING_KEY: ${M3_EVENTS_ROUTING_KEY:-mission.lifecycle}
-      RABBITMQ_HOST: ${M3_RABBITMQ_HOST:-m3-rabbitmq}
-      RABBITMQ_USERNAME: ${M3_RABBITMQ_USERNAME:-m3}
-      RABBITMQ_PASSWORD: ${M3_RABBITMQ_PASSWORD:-}
+      RABBITMQ_HOST: ${M3_RABBITMQ_HOST:-rabbitmq}
+      RABBITMQ_USERNAME: ${M3_RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${M3_RABBITMQ_PASSWORD:-guest}
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       m3-mysql: {condition: service_healthy}
       m3-orchestrator: {condition: service_healthy}
-  m3-rabbitmq:
-    image: rabbitmq:4-management
-    profiles: [events]
-    environment:
-      RABBITMQ_DEFAULT_USER: ${M3_RABBITMQ_USERNAME:-m3}
-      RABBITMQ_DEFAULT_PASS: ${M3_RABBITMQ_PASSWORD:?Set M3_RABBITMQ_PASSWORD in .env.m3}
-    ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
-    volumes: ["m3_rabbitmq:/var/lib/rabbitmq"]
 volumes:
   m3_mysql_data:
   m3_checkpoints:
-  m3_rabbitmq:

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tn.esprit.mission.dto.*;
 import tn.esprit.mission.enums.NodeType;
 import tn.esprit.mission.enums.SelectionMode;
@@ -20,6 +21,9 @@ import tn.esprit.mission.service.OrchestrationSettingsService;
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
 @Import({ MissionService.class, WorkflowService.class, OrchestrationSettingsService.class })
 class WorkflowPersistenceTest {
+
+    @MockitoBean
+    tn.esprit.mission.producer.MissionProducer missionProducer;
 
     @Autowired
     MissionService missions;

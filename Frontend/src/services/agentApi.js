@@ -76,7 +76,7 @@ function getErrorMessage(status, body) {
 
 async function request(url, options = {}) {
   const token = await getAccessToken()
-  const devHeaders = getDevHeaders()
+  const devHeaders = token ? {} : getDevHeaders()
 
   const headers = {
     'Content-Type': 'application/json',
@@ -119,7 +119,7 @@ async function request(url, options = {}) {
 
 async function requestWithHeaders(url, options = {}) {
   const token = await getAccessToken()
-  const devHeaders = getDevHeaders()
+  const devHeaders = token ? {} : getDevHeaders()
 
   const headers = {
     'Content-Type': 'application/json',
@@ -193,11 +193,10 @@ export async function getCapabilities() {
   }
 
   const token = await getAccessToken()
-  const authHeaders = token ? { Authorization: `Bearer ${token}` } : {}
-
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : getDevHeaders()
   try {
     const meRes = await fetch('/api/me', {
-      headers: { 'Content-Type': 'application/json', ...authHeaders, ...getDevHeaders() },
+      headers: { 'Content-Type': 'application/json', ...authHeaders, },
     })
     if (meRes.status === 200) {
       const data = await meRes.json()

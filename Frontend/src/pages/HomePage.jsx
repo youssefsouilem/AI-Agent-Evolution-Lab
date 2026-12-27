@@ -12,6 +12,7 @@ import {
 import '../components/agent-management/agent-management.css'
 
 const MODULES = [
+  {id: 'analytics', title: 'Journalisation & analyse', code: 'M7', description: 'Historique transversal, graphe de connaissances et analyses KAG à partir des données réelles.', icon: Activity, to: '/analytics', status: 'available', statusLabel: 'Disponible'},
   {
     id: 'agents',
     title: 'Agents',
@@ -141,7 +142,7 @@ export default function HomePage() {
           )
 
           return isAvailable ? (
-            <Link key={mod.id} to={mod.id === 'missions' && isAdmin ? '/admin' : mod.to} style={{ textDecoration: 'none', color: 'inherit' }}>
+            <Link key={mod.id} to={mod.id === 'analytics' && isAdmin ? '/admin/analytics' : mod.id === 'missions' && isAdmin ? '/admin' : mod.to} style={{ textDecoration: 'none', color: 'inherit' }}>
               {CardContent}
             </Link>
           ) : (
