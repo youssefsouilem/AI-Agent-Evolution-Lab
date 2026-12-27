@@ -1,0 +1,999 @@
+{
+  "info": {
+    "name": "M5 - Optimisation (Gateway + Keycloak)",
+    "description": "Tests de M5 à travers l'API Gateway, avec un vrai jeton Keycloak.\n\nLancer les dossiers dans l'ordre, ou toute la collection avec Run.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1 - Connexion Keycloak",
+      "item": [
+        {
+          "name": "Connexion utilisateur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : connexion réussie', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/token",
+            "description": "Demande un jeton à Keycloak et le garde pour les requêtes suivantes.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "ai-lab-frontend",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{utilisateur}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{motDePasse}}",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Connexion admin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : connexion réussie', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('tokenAdmin', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/token",
+            "description": "Demande un jeton à Keycloak et le garde pour les requêtes suivantes.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "ai-lab-frontend",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{admin}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{motDePasseAdmin}}",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Données de M1 et M4 (OpenFeign)",
+      "item": [
+        {
+          "name": "Agents (lus dans M1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : liste reçue', () => pm.response.to.have.status(200));",
+                  "const rows = pm.response.json();",
+                  "pm.test('Au moins un élément : agent', () => pm.expect(rows.length).to.be.above(0));",
+                  "if (rows.length) pm.collectionVariables.set('agentId', rows[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/refs/agents",
+            "description": "M5 appelle M1 avec OpenFeign.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Versions de l'agent (lues dans M1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : liste reçue', () => pm.response.to.have.status(200));",
+                  "const rows = pm.response.json();",
+                  "pm.test('Au moins un élément : version de l agent', () => pm.expect(rows.length).to.be.above(0));",
+                  "if (rows.length) pm.collectionVariables.set('versionId', rows[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/refs/agents/{{agentId}}/versions",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Benchmarks prêts (lus dans M4)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : liste reçue', () => pm.response.to.have.status(200));",
+                  "const rows = pm.response.json();",
+                  "pm.test('Au moins un élément : benchmark', () => pm.expect(rows.length).to.be.above(0));",
+                  "if (rows.length) pm.collectionVariables.set('benchmarkId', rows[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/refs/benchmarks",
+            "description": "M5 appelle M4 avec OpenFeign.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Réglages optimisables (lus dans M1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : réglages reçus', () => pm.response.to.have.status(200));",
+                  "pm.test('La température est optimisable', () => pm.expect(pm.response.json().map(p => p.name)).to.include('temperature'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/parameters?agentId={{agentId}}&versionId={{versionId}}",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - CRUD des optimisations",
+      "item": [
+        {
+          "name": "CREATE - Créer une optimisation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 : optimisation créée', () => pm.response.to.have.status(202));",
+                  "if (pm.response.code === 202) pm.collectionVariables.set('studyId', pm.response.json().id);",
+                  "if (pm.response.code === 409) console.log('Une optimisation est déjà active pour cet agent : attendez sa fin ou arrêtez-la.');"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset('studyId');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/optimizations",
+            "description": "L'étude démarre toute seule quelques secondes après.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Optimisation Postman\",\n  \"agentId\": {{agentId}},\n  \"baseVersionId\": {{versionId}},\n  \"benchmarkId\": {{benchmarkId}},\n  \"maxTrials\": 5,\n  \"objective\": \"QUALITY_COST\",\n  \"repeatsPerTrial\": 1,\n  \"minSafetyScore\": 80,\n  \"earlyStop\": {\n    \"mode\": \"OFF\"\n  },\n  \"maxDurationMinutes\": 45,\n  \"sampler\": \"TPE\",\n  \"seed\": 42,\n  \"searchSpace\": {\n    \"temperature\": {\n      \"low\": 0.0,\n      \"high\": 1.0\n    },\n    \"style\": {\n      \"choices\": [\n        \"concise\",\n        \"detaille\"\n      ]\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "READ - Lister mes optimisations",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : liste reçue', () => pm.response.to.have.status(200));",
+                  "pm.test('La liste contient la nouvelle étude', () => pm.expect(pm.response.json().content.map(s => s.id)).to.include(Number(pm.collectionVariables.get('studyId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations?mine=true&page=0&size=10",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "READ - Détail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : détail reçu', () => pm.response.to.have.status(200));",
+                  "pm.test('Nom correct', () => pm.expect(pm.response.json().name).to.eql('Optimisation Postman'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/{{studyId}}",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "UPDATE - Modifier la configuration (PUT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 si elle attend encore, 409 si elle a déjà démarré', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/optimizations/{{studyId}}",
+            "description": "Une étude déjà démarrée ne peut plus changer de configuration : M5 répond alors 409. C'est normal.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Optimisation Postman\",\n  \"agentId\": {{agentId}},\n  \"baseVersionId\": {{versionId}},\n  \"benchmarkId\": {{benchmarkId}},\n  \"maxTrials\": 6,\n  \"objective\": \"QUALITY_COST\",\n  \"repeatsPerTrial\": 1,\n  \"minSafetyScore\": 80,\n  \"earlyStop\": {\n    \"mode\": \"OFF\"\n  },\n  \"maxDurationMinutes\": 45,\n  \"sampler\": \"TPE\",\n  \"seed\": 42,\n  \"searchSpace\": {\n    \"temperature\": {\n      \"low\": 0.0,\n      \"high\": 1.0\n    },\n    \"style\": {\n      \"choices\": [\n        \"concise\",\n        \"detaille\"\n      ]\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "UPDATE - Renommer (PATCH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : nom modifié', () => pm.response.to.have.status(200));",
+                  "pm.test('Nouveau nom', () => pm.expect(pm.response.json().name).to.eql('Optimisation Postman renommée'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/optimizations/{{studyId}}",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Optimisation Postman renommée\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "DELETE refusé tant qu'elle est active (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 : suppression refusée', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/{{studyId}}",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "ACTION - Annuler",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : optimisation annulée', () => pm.response.to.have.status(200));",
+                  "pm.test('Statut CANCELLED', () => pm.expect(pm.response.json().status).to.eql('CANCELLED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/{{studyId}}/cancel",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "DELETE - Supprimer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 : supprimée', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/{{studyId}}",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "READ - Vérifier la suppression (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 : elle n existe plus', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/{{studyId}}",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - Résultats d'une optimisation terminée",
+      "item": [
+        {
+          "name": "Trouver une optimisation terminée",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : liste reçue', () => pm.response.to.have.status(200));",
+                  "const done = pm.response.json().content;",
+                  "pm.test('Au moins une optimisation terminée', () => pm.expect(done.length).to.be.above(0));",
+                  "if (done.length) pm.collectionVariables.set('doneId', done[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations?status=COMPLETED&mine=true&size=10",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Essais",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : essais reçus', () => pm.response.to.have.status(200));",
+                  "pm.test('L essai 0 (réglages de départ) est présent', () => pm.expect(pm.response.json().content.map(t => t.number)).to.include(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/{{doneId}}/trials?page=0&size=50",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Meilleure configuration",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : résultat reçu', () => pm.response.to.have.status(200));",
+                  "pm.test('Réglages et scores présents', () => { const b = pm.response.json(); pm.expect(b).to.include.keys('params', 'score', 'baselineScore', 'validatedScore'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/{{doneId}}/best",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Importance des réglages",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, ou 409 s il y a moins de 10 essais', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/{{doneId}}/importance",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 - Sécurité et erreurs",
+      "item": [
+        {
+          "name": "Sans jeton (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 : non connecté', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations",
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Page admin avec un simple utilisateur (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 : rôle insuffisant', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/stats",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Champs invalides (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 : champs refusés', () => pm.response.to.have.status(400));",
+                  "pm.test('Les champs en erreur sont indiqués', () => pm.expect(pm.response.json().fields).to.include.keys('name', 'maxTrials'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/optimizations",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"\",\n  \"agentId\": {{agentId}},\n  \"baseVersionId\": {{versionId}},\n  \"benchmarkId\": {{benchmarkId}},\n  \"maxTrials\": 2,\n  \"objective\": \"QUALITY_COST\",\n  \"repeatsPerTrial\": 1,\n  \"minSafetyScore\": 80,\n  \"earlyStop\": {\n    \"mode\": \"OFF\"\n  },\n  \"maxDurationMinutes\": 45,\n  \"sampler\": \"TPE\",\n  \"seed\": 42,\n  \"searchSpace\": {\n    \"temperature\": {\n      \"low\": 0.0,\n      \"high\": 1.0\n    },\n    \"style\": {\n      \"choices\": [\n        \"concise\",\n        \"detaille\"\n      ]\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Optimisation inconnue (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 : introuvable', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/999999",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 - Administrateur",
+      "item": [
+        {
+          "name": "Statistiques",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : statistiques reçues', () => pm.response.to.have.status(200));",
+                  "pm.test('Total présent', () => pm.expect(pm.response.json().total).to.be.a('number'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/stats",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "État des services",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : état reçu', () => pm.response.to.have.status(200));",
+                  "// DEGRADED = des événements attendent leur envoi à RabbitMQ (envoi toutes les 5 secondes)",
+                  "pm.test('Aucun service en panne', () => pm.response.json().services.forEach(s => pm.expect(s.status, s.name).to.be.oneOf(['UP', 'DEGRADED'])));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/health",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Événements RabbitMQ envoyés",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : événements reçus', () => pm.response.to.have.status(200));",
+                  "pm.test('Des événements ont été envoyés à RabbitMQ', () => pm.expect(pm.response.json().filter(e => e.status === 'SENT').length).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/optimizations/outbox?size=20",
+            "description": "Chaque événement est d'abord enregistré en base (outbox), puis envoyé sur l'exchange m5.events.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8089"
+    },
+    {
+      "key": "keycloak",
+      "value": "http://localhost:8180"
+    },
+    {
+      "key": "realm",
+      "value": "ai-lab"
+    },
+    {
+      "key": "utilisateur",
+      "value": "roua"
+    },
+    {
+      "key": "motDePasse",
+      "value": "roua-temp-change-me"
+    },
+    {
+      "key": "admin",
+      "value": "root"
+    },
+    {
+      "key": "motDePasseAdmin",
+      "value": "root-temp-change-me"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "tokenAdmin",
+      "value": ""
+    },
+    {
+      "key": "agentId",
+      "value": ""
+    },
+    {
+      "key": "versionId",
+      "value": ""
+    },
+    {
+      "key": "benchmarkId",
+      "value": ""
+    },
+    {
+      "key": "studyId",
+      "value": ""
+    },
+    {
+      "key": "doneId",
+      "value": ""
+    }
+  ]
+}

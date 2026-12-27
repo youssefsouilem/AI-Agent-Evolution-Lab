@@ -18,8 +18,10 @@ import com.aiagentlab.benchmark.web.dto.ResultRow;
 import com.aiagentlab.benchmark.web.dto.UpdateBenchmarkRequest;
 import com.aiagentlab.benchmark.web.dto.UpdateChallengeRequest;
 import jakarta.validation.Valid;
+import java.net.URI;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -31,6 +33,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 @RestController
 @RequestMapping("/api/benchmarks")
@@ -49,10 +52,11 @@ public class BenchmarkController {
 
     @Operation(summary = "Créer un benchmark")
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public BenchmarkView create(@Valid @RequestBody CreateBenchmarkRequest body,
+    public ResponseEntity<BenchmarkView> create(@Valid @RequestBody CreateBenchmarkRequest body,
                                 @RequestHeader(value = Roles.HEADER_USER, defaultValue = "anonyme") String user) {
-        return benchmarks.create(body, user);
+        BenchmarkView created = benchmarks.create(body, user);
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}").buildAndExpand(created.id()).toUri();
+        return ResponseEntity.created(location).body(created);
     }
 
     @Operation(summary = "Lister les benchmarks")
@@ -75,9 +79,10 @@ public class BenchmarkController {
 
     @Operation(summary = "Ajouter un défi")
     @PostMapping("/{id}/challenges")
-    @ResponseStatus(HttpStatus.CREATED)
-    public ChallengeView addChallenge(@PathVariable Long id, @Valid @RequestBody CreateChallengeRequest body) {
-        return benchmarks.addChallenge(id, body);
+    public ResponseEntity<ChallengeView> addChallenge(@PathVariable Long id, @Valid @RequestBody CreateChallengeRequest body) {
+        ChallengeView created = benchmarks.addChallenge(id, body);
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest().path("/{challengeId}").buildAndExpand(created.id()).toUri();
+        return ResponseEntity.created(location).body(created);
     }
 
     @Operation(summary = "Modifier un défi")

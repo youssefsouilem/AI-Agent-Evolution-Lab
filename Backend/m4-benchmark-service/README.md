@@ -51,10 +51,9 @@ mvn spring-boot:run "-Dspring-boot.run.profiles=mysql"
 ```
 Si le service Python est arrêté ou en erreur, M4 retombe tout seul sur son calcul local.
 
-## Promptfoo (sécurité) et DeepEval (qualité)
-Même service Python `Backend/ai-services/evaluation-engine` (voir son README). Avec `EVALUATION_ENGINE_URL` :
-- les défis sont notés par DeepEval, les 6 pièges de sécurité sont passés par Promptfoo ;
-- sans le service (ou s'il tombe), M4 utilise ses propres calculs : rien ne bloque.
+## DeepEval (qualité) et JGuardrails (sécurité)
+- **DeepEval** : service Python `Backend/ai-services/evaluation-engine` (voir son README). Avec `EVALUATION_ENGINE_URL=http://localhost:8190`, les défis sont notés par un juge IA. Sans le service (ou s'il tombe), M4 utilise ses propres calculs : rien ne bloque.
+- **JGuardrails** : bibliothèque Java intégrée à M4 (`io.jguardrails`), sans service à lancer. Elle vérifie jailbreak, toxicité et données personnelles. Verdicts PASS / FAIL / ERROR.
 
 ## Communication synchrone M4 -> M1 (OpenFeign) et Eureka
 `port/M1Client.java` (interface OpenFeign) + `port/FeignAgentExecutor.java`. Voir `.env.example` et `../LIRE-MOI.txt`.

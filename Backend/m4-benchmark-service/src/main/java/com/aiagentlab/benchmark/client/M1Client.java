@@ -1,6 +1,7 @@
 package com.aiagentlab.benchmark.client;
 
 import com.aiagentlab.benchmark.dto.AgentDTO;
+import com.aiagentlab.benchmark.dto.AgentVersionDTO;
 import com.fasterxml.jackson.databind.JsonNode;
 import feign.Request;
 import java.util.List;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 
 /**
  * Appel SYNCHRONE de M4 vers M1 avec OpenFeign (open source) : on écrit seulement l'interface,
@@ -40,9 +42,24 @@ public interface M1Client {
     @GetMapping("${m4.m1.agents-path:/api/agents}/{id}")
     AgentDTO findById(@PathVariable("id") Long id);
 
+    /** Les versions d'un agent de M1 (route réelle : GET /api/agents/{agentId}/versions). */
+    @GetMapping("${m4.m1.agents-path:/api/agents}/{agentId}/versions")
+    List<AgentVersionDTO> findVersions(@PathVariable("agentId") Long agentId);
+
     /** Le délai (Request.Options) est choisi à chaque appel : 30 s pour la sécurité, autre valeur pour les défis. */
     @PostMapping("${m4.m1.execute-path:/api/agents/versions/{id}/execute}")
     JsonNode execute(@PathVariable("id") Long agentVersionId,
                      @RequestBody Map<String, Object> body,
                      Request.Options options);
+
+    /**
+     * Route réelle de M1 : POST /api/agents/{agentId}/execute
+     * corps : { "versionId": 3, "input": "...", "overrides": { "temperature": 0.4 } }
+     * headers : Authorization (jeton de l'utilisateur, M1 n'exécute que ses propres agents).
+     */
+    @PostMapping("${m4.m1.agents-path:/api/agents}/{agentId}/execute")
+    JsonNode executeAgent(@PathVariable("agentId") Long agentId,
+                          @RequestBody Map<String, Object> body,
+                          @RequestHeader Map<String, String> headers,
+                          Request.Options options);
 }

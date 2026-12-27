@@ -81,7 +81,7 @@ export default function DashboardPage() {
                 <div className="m6-detail-item">Entraîné le<strong>{formatDate(model.trainedAt)}</strong></div>
               </div>
             ) : <p className="m6-detail-note">Aucun modèle actif. Démarrez le moteur Python puis cliquez sur « Synchroniser le modèle ».</p>}
-            <p className="m6-detail-note">Chaque vérification applique d’abord les règles déterministes (échec, tentatives, latence, tokens), puis le score Isolation Forest calculé par le moteur Python. Si le moteur est hors ligne, seules les règles s’appliquent.</p>
+            <p className="m6-detail-note">La console permet de tester le moteur Python : les règles déterministes sont évaluées en premier, puis Isolation Forest calcule un score si nécessaire. Les vérifications enregistrées sont gérées et évaluées par le service Java.</p>
           </div>
         </section>
 

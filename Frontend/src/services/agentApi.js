@@ -1,4 +1,5 @@
-import { getAccessToken } from './authToken'
+import { getAccessToken } from './authToken.js'
+
 export class ApiError extends Error {
   constructor(status, message, errorCode = null, details = null) {
     super(message)
@@ -191,9 +192,11 @@ export async function getCapabilities() {
     return cachedCapabilities
   }
 
+  const token = await getAccessToken()
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : getDevHeaders()
   try {
     const meRes = await fetch('/api/me', {
-      headers: { 'Content-Type': 'application/json', ...getDevHeaders() },
+      headers: { 'Content-Type': 'application/json', ...authHeaders, },
     })
     if (meRes.status === 200) {
       const data = await meRes.json()
@@ -210,7 +213,7 @@ export async function getCapabilities() {
 
   try {
     const response = await fetch('/api/executions?size=1', {
-      headers: { 'Content-Type': 'application/json', ...getDevHeaders() },
+      headers: { 'Content-Type': 'application/json', ...authHeaders, ...getDevHeaders() },
     })
     if (response.status === 200) {
       cachedCapabilities = {

@@ -1,7 +1,10 @@
 package com.aiagentlab.benchmark.config;
 
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -15,6 +18,11 @@ public class OpenApiConfig {
                 .title("M4 - Benchmark & Safety")
                 .version("0.1.0")
                 .description("Benchmarks, défis, manches d'évaluation, tests de sécurité et demandes d'approbation. "
-                        + "En-têtes de test : X-User (nom) et X-Role (USER ou ADMIN) en attendant Keycloak."));
+                        + "Avec SECURITY_ENABLED=true : bouton « Authorize », coller le jeton Keycloak (access_token). "
+                        + "Sinon (développement) : en-têtes X-User et X-Role."))
+                .components(new Components().addSecuritySchemes("bearerAuth",
+                        new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")
+                                .description("Jeton Keycloak (realm ai-lab)")))
+                .addSecurityItem(new SecurityRequirement().addList("bearerAuth"));
     }
 }

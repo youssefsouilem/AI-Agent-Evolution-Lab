@@ -31,9 +31,12 @@ public class ServiceTokenClient {
     private Instant expiresAt = Instant.EPOCH;
 
     public ServiceTokenClient(M5Properties props,
-                              @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:}") String issuer) {
+                              @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:}") String issuer,
+                              @Value("${m5.service-token-url:}") String tokenUrl) {
         this.props = props;
-        this.tokenUrl = issuer.isBlank() ? "" : issuer + "/protocol/openid-connect/token";
+        // m5.service-token-url rempli (Docker : http://keycloak:8080/...) ; sinon calculé à partir de issuer-uri
+        if (!tokenUrl.isBlank()) this.tokenUrl = tokenUrl;
+        else this.tokenUrl = issuer.isBlank() ? "" : issuer + "/protocol/openid-connect/token";
     }
 
     /** Le jeton, ou null si aucun client de service n'est configuré ou si Keycloak ne répond pas. */

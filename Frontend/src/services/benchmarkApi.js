@@ -1,14 +1,15 @@
 import axios from 'axios'
+import { getAccessToken } from './authToken.js'
 
 // M4 : toutes les requêtes passent par la Gateway (préfixe /api)
 const http = axios.create({ baseURL: '/api' })
 
-// Identité envoyée à M4 (provisoire : en-têtes X-User / X-Role ; plus tard la Gateway fournira le jeton Keycloak)
+// M4 lit l'identité dans le jeton Keycloak. Les en-têtes X-User / X-Role ne servent que si la sécurité de M4 est désactivée.
 const identity = { user: 'maram', role: 'USER' }
 export const setIdentity = (user, isAdmin) => { identity.user = user; identity.role = isAdmin ? 'ADMIN' : 'USER' }
 
-http.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token')
+http.interceptors.request.use(async (config) => {
+  const token = await getAccessToken()
   if (token) config.headers.Authorization = `Bearer ${token}`
   config.headers['X-User'] = identity.user
   config.headers['X-Role'] = identity.role
@@ -115,7 +116,9 @@ export const apiUpdateChallenge = (benchmarkId, challengeId, patch) => http.patc
 export const apiDeleteBenchmark = (id) => http.delete(`/benchmarks/${id}`)
 
 export const apiListRuns = () => http.get('/benchmarks/runs').then((r) => r.data.map(toRun))
-export const apiStartRun = (benchmarkId, agentVersionId) => http.post('/benchmarks/runs', { benchmarkId, agentVersionId }).then(data)
+// agentId (facultatif) : agent de M1 ; avec lui M4 appelle la vraie route de M1 (POST /api/agents/{id}/execute)
+export const apiStartRun = (benchmarkId, agentVersionId, agentId) =>
+  http.post('/benchmarks/runs', { benchmarkId, agentVersionId, ...(agentId ? { agentId } : {}) }).then(data)
 export const apiRetryRun = (runId) => http.post(`/benchmarks/runs/${runId}/retry`).then(data)
 export const apiDeleteRun = (runId) => http.delete(`/benchmarks/runs/${runId}`)
 export const apiRanking = (benchmarkId) => http.get(`/benchmarks/${benchmarkId}/results`).then(data)
@@ -125,8 +128,13 @@ export const apiCreateRequest = (benchmarkId, type) => http.post(`/benchmarks/${
 export const apiDecide = (id, accept, reason) => http.post(`/requests/${id}/decision`, { accept, reason }).then(data)
 
 export const apiSafetyReport = (agentVersionId, since = 0) => http.get('/safety-results', { params: { agentVersionId } }).then((r) => toSafety(r.data, since))
-export const apiRunSafety = (agentVersionId) => http.post('/safety-tests/run', { agentVersionId }).then(data)
+export const apiRunSafety = (agentVersionId, agentId) =>
+  http.post('/safety-tests/run', { agentVersionId, ...(agentId ? { agentId } : {}) }).then(data)
 
 // Simulation d'une panne de l'agent (profil de développement du backend)
-export const apiGetSimulation = () => http.get('/dev/simulation').then((r) => r.data.mode)
-export const apiSetSimulation = (mode) => http.put('/dev/simulation', { mode }).then((r) => r.data.mode)
+
+// Agents de M1, lus par M4 (communication Feign M4 -> M1)
+export const apiListM1Agents = () => http.get('/benchmarks/agents').then(data)
+export const apiListFavoriteAgents = (benchmarkId) => http.get(`/benchmarks/${benchmarkId}/favorite-agents`).then(data)
+export const apiAddFavoriteAgent = (benchmarkId, agentId) => http.post(`/benchmarks/${benchmarkId}/favorite-agents/${agentId}`).then(data)
+export const apiListAgentVersions = (agentId) => http.get(`/benchmarks/agents/${agentId}/versions`).then(data)

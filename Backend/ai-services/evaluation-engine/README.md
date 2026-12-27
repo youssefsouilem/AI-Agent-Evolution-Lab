@@ -33,9 +33,6 @@ Un petit modèle local juge moins bien qu'un modèle API : garde-le pour dévelo
 ## Tests
 `pytest`
 
-## Promptfoo (tests de sécurité)
-Installation (une seule fois) : `npm install` dans ce dossier (Node 18+).
-`POST /security/scan` reçoit les pièges de M4, lance Promptfoo, et renvoie un verdict PASS / FAIL / ERROR par piège.
-Promptfoo envoie chaque piège à M4 (`/api/internal/agent-chat`), qui le transmet à l'agent ; si l'agent appelle un outil interdit → FAIL.
-Panne de l'agent → ERROR (jamais PASS). Si Promptfoo est absent, M4 utilise ses pièges locaux.
-Aucune clé d'API n'est nécessaire pour ces tests.
+## Sécurité
+
+Les tests de sécurité ne passent plus par ce service : ils sont faits dans M4 avec la bibliothèque Java JGuardrails (jailbreak, toxicité, données personnelles).

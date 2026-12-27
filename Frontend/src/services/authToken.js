@@ -18,12 +18,14 @@ export function logout() { return client?.logout({redirectUri: window.location.o
 // Un fournisseur externe peut être branché par le module d'authentification commun.
 let tokenProvider;
 export function configureAccessTokenProvider(provider) { tokenProvider = provider; }
-export async function getAccessToken() {
-  if (tokenProvider) return tokenProvider();
+
+// minValidity : durée de validité minimale voulue, en secondes (-1 = toujours un jeton neuf).
+export async function getAccessToken(minValidity = 30) {
+  if (tokenProvider) return tokenProvider(minValidity);
   if (!keycloakMode) return null;
   const session = await initializeAuthentication();
   if (!session?.authenticated) throw new Error('Connexion Keycloak requise.');
-  await session.updateToken(30);
+  await session.updateToken(minValidity);
   return session.token;
 }
 export async function authorizedFetch(url, options = {}) {

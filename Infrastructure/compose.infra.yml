@@ -1,0 +1,53 @@
+# Shared infrastructure for running the whole platform locally (used by start-all.ps1).
+#   docker compose -p ai-lab-infra -f Infrastructure/compose.infra.yml up -d
+# MySQL and PostgreSQL are behind profiles: start-all.ps1 enables them only when
+# no local MySQL (3306) / PostgreSQL (5432) server is already listening.
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3
+    command: ["start-dev", "--import-realm"]
+    ports: ["8180:8080"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin-change-me
+    volumes:
+      - ./keycloak/realm-ai-lab.json:/opt/keycloak/data/import/realm-ai-lab.json:ro
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    ports: ["5672:5672", "15672:15672"]
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+      # allow the guest user to connect from the host (outside the container)
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-rabbit loopback_users []"
+    volumes: ["rabbitmq_data:/var/lib/rabbitmq"]
+
+  mongodb:
+    image: mongo:7
+    ports: ["27017:27017"]
+    volumes: ["mongo_data:/data/db"]
+
+  mysql:
+    image: mysql:8.4
+    profiles: [mysql]
+    ports: ["3306:3306"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-root}
+    volumes: ["mysql_data:/var/lib/mysql"]
+
+  postgres:
+    image: postgres:17
+    profiles: [postgres]
+    ports: ["5432:5432"]
+    environment:
+      POSTGRES_USER: m5
+      POSTGRES_PASSWORD: m5
+      POSTGRES_DB: m5
+    volumes: ["postgres_data:/var/lib/postgresql/data"]
+
+volumes:
+  rabbitmq_data:
+  mongo_data:
+  mysql_data:
+  postgres_data:

@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.cloud.gateway.route.Route;
 import org.springframework.cloud.gateway.handler.predicate.PathRoutePredicateFactory;
 import org.springframework.cloud.gateway.filter.factory.StripPrefixGatewayFilterFactory;
+import org.springframework.cloud.gateway.filter.factory.SetPathGatewayFilterFactory;
+import org.springframework.cloud.gateway.filter.factory.PreserveHostHeaderGatewayFilterFactory;
 import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder;
 import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
@@ -18,6 +20,9 @@ class M3RoutesTest {
         var context = new StaticApplicationContext();
         context.getBeanFactory().registerSingleton("pathRoutePredicateFactory", new PathRoutePredicateFactory());
         context.getBeanFactory().registerSingleton("stripPrefixGatewayFilterFactory", new StripPrefixGatewayFilterFactory());
+        context.getBeanFactory().registerSingleton("setPathGatewayFilterFactory", new SetPathGatewayFilterFactory());
+        context.getBeanFactory().registerSingleton("preserveHostHeaderGatewayFilterFactory",
+                new PreserveHostHeaderGatewayFilterFactory());
         return new ApiGatewayApplication()
                 .gatewayRoutes(new RouteLocatorBuilder(context))
                 .getRoutes().collectList().block();
@@ -48,9 +53,9 @@ class M3RoutesTest {
     @Test
     void otherServicesKeepTheirOwnRoutes() {
         var routes = routes();
-        assertEquals(8, routes.size());
+        assertEquals(13, routes.size());
         for (String[] target : List.of(
-                new String[]{"/api/agents/1", "m1-agent-service"},
+                new String[]{"/api/agents/1", "agent-service"},
                 new String[]{"/api/tools/1", "m2-mcp-security-service"},
                 new String[]{"/api/benchmarks/1", "m4-benchmark-service"},
                 new String[]{"/api/optimizations/1", "m5-optimization-service"},
@@ -59,10 +64,11 @@ class M3RoutesTest {
                 new String[]{"/api/anomaly-engine/health", "AnomalyDetection"},
                 new String[]{"/api/alerts/1", "AnomalyDetection"},
                 new String[]{"/api/model-versions", "AnomalyDetection"},
-                new String[]{"/api/events/1", "m7-event-logging-service"})) {
+                new String[]{"/api/events/1", "http://localhost:8087"})) {
             var matching = routes.stream().filter(r -> matches(r, target[0])).toList();
             assertEquals(1, matching.size(), target[0]);
-            assertEquals("lb://" + target[1], matching.get(0).getUri().toString());
+            assertEquals(target[1].contains("://") ? target[1] : "lb://" + target[1],
+                    matching.get(0).getUri().toString());
         }
     }
 }

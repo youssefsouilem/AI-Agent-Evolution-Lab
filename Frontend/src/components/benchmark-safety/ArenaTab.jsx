@@ -8,7 +8,8 @@ import { errorLabel } from '../../services/benchmarkApi.js'
 // Onglet « Arène » : lancer une manche sur une version d'agent et suivre son statut
 export default function ArenaTab({ benchmark: b }) {
   const { runs, launchRun, retryRun, scoreOf, m1Down } = useM4()
-  const [versionId, setVersionId] = useState(AGENT_VERSIONS[0].id)
+  const [picked, setVersionId] = useState(null)
+  const versionId = picked ?? AGENT_VERSIONS[0].id // la liste est remplacée par les vrais agents de M1 quand ils sont chargés
   const last = runs.find((r) => r.versionId === versionId && r.benchmarkId === b.id)
   const busy = last && (last.status === 'PENDING' || last.status === 'RUNNING')
   const v = AGENT_VERSIONS.find((a) => a.id === versionId)
