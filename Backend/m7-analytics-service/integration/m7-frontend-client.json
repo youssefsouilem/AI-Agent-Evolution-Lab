@@ -1,0 +1,41 @@
+{
+  "clientId": "m7-frontend",
+  "name": "M7 React",
+  "enabled": true,
+  "protocol": "openid-connect",
+  "publicClient": true,
+  "standardFlowEnabled": true,
+  "directAccessGrantsEnabled": false,
+  "redirectUris": [
+    "http://localhost:5177/*",
+    "http://127.0.0.1:5177/*"
+  ],
+  "webOrigins": [
+    "http://localhost:5177",
+    "http://127.0.0.1:5177"
+  ],
+  "attributes": {
+    "pkce.code.challenge.method": "S256",
+    "post.logout.redirect.uris": "http://localhost:5177/*##http://127.0.0.1:5177/*"
+  },
+  "defaultClientScopes": [
+    "basic",
+    "web-origins",
+    "acr",
+    "profile",
+    "roles",
+    "email"
+  ],
+  "protocolMappers": [
+    {
+      "name": "audience-m7",
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-audience-mapper",
+      "config": {
+        "included.custom.audience": "m7-analytics-service",
+        "access.token.claim": "true",
+        "id.token.claim": "false"
+      }
+    }
+  ]
+}

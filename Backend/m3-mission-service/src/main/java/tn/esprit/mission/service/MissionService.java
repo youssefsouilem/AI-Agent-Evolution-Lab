@@ -4,12 +4,14 @@ import java.util.*;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.mission.dto.MissionRequest;
 import tn.esprit.mission.entity.Mission;
 import tn.esprit.mission.enums.ExecutionStatus;
 import tn.esprit.mission.exception.ResourceNotFoundException;
 import tn.esprit.mission.repository.*;
+import tn.esprit.mission.producer.MissionProducer;
 
 @Service
 public class MissionService {
@@ -19,26 +21,37 @@ public class MissionService {
     private final WorkflowEdgeRepository edges;
     private final MissionParticipantRepository participants;
     private final MissionExecutionRepository executions;
+    private final MissionProducer missionProducer;
+    private final boolean notificationsEnabled;
 
     public MissionService(
         MissionRepository missions,
         MissionStepRepository steps,
         WorkflowEdgeRepository edges,
         MissionParticipantRepository participants,
-        MissionExecutionRepository executions
+        MissionExecutionRepository executions,
+        MissionProducer missionProducer,
+        @Value("${notifications.enabled:false}") boolean notificationsEnabled
     ) {
         this.missions = missions;
         this.steps = steps;
         this.edges = edges;
         this.participants = participants;
         this.executions = executions;
+        this.missionProducer = missionProducer;
+        this.notificationsEnabled = notificationsEnabled;
     }
 
     @Transactional
     public Mission create(MissionRequest request) {
         Mission mission = new Mission();
         apply(mission, request);
-        return missions.save(mission);
+        Mission savedMission = missions.save(mission);
+        String message = "Nouvelle mission disponible : " + savedMission.getName();
+        if (notificationsEnabled) {
+            missionProducer.envoyerNotification(message);
+        }
+        return savedMission;
     }
 
     @Transactional(readOnly = true)

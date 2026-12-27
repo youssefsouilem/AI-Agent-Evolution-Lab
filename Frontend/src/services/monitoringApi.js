@@ -1,3 +1,4 @@
+import { getAccessToken } from './authToken'
 import axios from 'axios'
 
 const client = axios.create({
@@ -5,6 +6,12 @@ const client = axios.create({
   headers: { 'Content-Type': 'application/json' },
   timeout: 30000,
 })
+
+client.interceptors.request.use(async config => {
+  const token = await getAccessToken();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
 
 // Picks the most readable sentence from an error body: Spring's default body starts with a timestamp,
 // so `message` / `error` are tried first, then the first text value (validation errors are { field: text }).

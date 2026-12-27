@@ -1,3 +1,4 @@
+import AnalyticsModule from './pages/analytics/AnalyticsModule'
 import MissionModule from './layouts/MissionModule'
 import Accueil from './pages/mission-management/user/Accueil'
 import MesMissions from './pages/mission-management/user/MesMissions'
@@ -47,6 +48,9 @@ export default function App() {
           <Route element={<MainLayout />}>
             {/* Plateforme / Accueil */}
             <Route path="/" element={<HomePage />} />
+
+            <Route path="/analytics/*" element={<AnalyticsModule />} />
+            <Route path="/admin/analytics/*" element={<RequireRole><AnalyticsModule /></RequireRole>} />
 
             {/* Monitoring M6 (teammate routes preserved) */}
             <Route path="/monitoring" element={<DashboardPage />} />

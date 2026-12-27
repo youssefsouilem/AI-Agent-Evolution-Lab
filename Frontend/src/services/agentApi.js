@@ -1,3 +1,4 @@
+import { getAccessToken } from './authToken'
 export class ApiError extends Error {
   constructor(status, message, errorCode = null, details = null) {
     super(message)
@@ -9,11 +10,6 @@ export class ApiError extends Error {
     this.usage = details?.usage ?? null
     this.details = details
   }
-}
-
-function getToken() {
-  // Placeholder for future Keycloak JWT token retrieval
-  return null
 }
 
 function getDevHeaders() {
@@ -78,8 +74,8 @@ function getErrorMessage(status, body) {
 }
 
 async function request(url, options = {}) {
-  const token = getToken()
-  const devHeaders = getDevHeaders()
+  const token = await getAccessToken()
+  const devHeaders = token ? {} : getDevHeaders()
 
   const headers = {
     'Content-Type': 'application/json',
@@ -121,8 +117,8 @@ async function request(url, options = {}) {
 }
 
 async function requestWithHeaders(url, options = {}) {
-  const token = getToken()
-  const devHeaders = getDevHeaders()
+  const token = await getAccessToken()
+  const devHeaders = token ? {} : getDevHeaders()
 
   const headers = {
     'Content-Type': 'application/json',

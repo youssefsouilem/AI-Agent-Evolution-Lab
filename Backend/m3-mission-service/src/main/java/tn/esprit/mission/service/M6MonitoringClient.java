@@ -57,6 +57,9 @@ public class M6MonitoringClient {
             try {
                 response = client.check(request);
             } catch (FeignException exception) {
+                if (exception.status() == 401 || exception.status() == 403) {
+                    throw new MonitoringUnavailableException("M6 a refusé l'authentification. Vérifiez le jeton, l'audience et les rôles Keycloak. Le résultat reste en attente de contrôle.", null);
+                }
                 if (exception.status() >= 400 && exception.status() < 500) {
                     throw new MonitoringContractException("M6 a refusé le contrôle (HTTP " + exception.status() + ").", exception);
                 }

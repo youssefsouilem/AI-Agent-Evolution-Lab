@@ -24,7 +24,7 @@ export default function MainLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const location = useLocation()
-  const { user, isAdmin, limits, usage, toggleRole, logout, toast, clearToast } = useAuth()
+  const { user, isAdmin, canAdmin, limits, usage, toggleRole, logout, toast, clearToast } = useAuth()
 
   // Expandable group states
   const isAgentRoute =
@@ -263,6 +263,12 @@ export default function MainLayout() {
                 </div>
               )}
             </div>
+            <div className="m6-nav-group">
+              <NavLink to={isAdmin ? '/admin/analytics' : '/analytics'} end className={({isActive}) => isActive ? 'active' : ''}><BarChart2 size={18} /><span>Journalisation & analyse M7</span></NavLink>
+              <div className="m6-sub-nav">
+                {(isAdmin ? [['', 'Vue d’ensemble'], ['/sources', 'Sources & collecte'], ['/history', 'Audit des événements'], ['/relations', 'Graphe de connaissances'], ['/assistant', 'Assistant KAG'], ['/reports', 'Rapports']] : [['', 'Vue d’ensemble'], ['/history', 'Mon historique'], ['/relations', 'Explorateur de relations'], ['/assistant', 'Assistant KAG'], ['/reports', 'Mes rapports']]).map(([path, label]) => <NavLink key={path} to={`${isAdmin ? '/admin/analytics' : '/analytics'}${path}`} end onClick={() => setMobileOpen(false)} className={({isActive}) => isActive ? 'active' : ''}>{label}</NavLink>)}
+              </div>
+            </div>
           </nav>
 
         </div>
@@ -312,7 +318,7 @@ export default function MainLayout() {
 
                 <div className="m6-user-menu-divider" />
 
-                <button
+                {canAdmin && <button
                   type="button"
                   className="m6-user-menu-item"
                   onClick={() => {
@@ -322,9 +328,9 @@ export default function MainLayout() {
                 >
                   <UserCheck size={14} />
                   <span>
-                    Changer de rôle (démo) → {isAdmin ? 'Utilisateur' : 'Administrateur'}
+                    Afficher la vue → {isAdmin ? 'Utilisateur' : 'Administrateur'}
                   </span>
-                </button>
+                </button>}
 
                 <button
                   type="button"
