@@ -106,7 +106,7 @@ class AutomaticWorkflowServiceTest {
     }
     @Test void changedSavedCanvasIsNotOverwritten() {
         String id=propose();var changed=new MissionStep();changed.setId(99L);
-        when(workflows.get(42L)).thenReturn(new WorkflowResponse(List.of(changed),List.of()));
+        when(workflows.get(42L)).thenReturn(new WorkflowResponse(List.of(tn.esprit.mission.mapper.MissionStepMapper.toResponse(changed)),List.of()));
         assertThrows(IllegalArgumentException.class,()->service.apply(42L,id));verify(m1,never()).provision(any());
     }
     @Test void clarificationReturnsChatMessageWithoutSavingProposalOrCreatingAgents() throws Exception {

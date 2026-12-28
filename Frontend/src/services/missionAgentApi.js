@@ -2,7 +2,7 @@ import { authorizedFetch } from './authToken.js';
 
 const API_URL =
   import.meta.env?.VITE_M3_API_URL ||
-  (import.meta.env.DEV ? '/m3-api' : 'http://localhost:8083');
+  '/m3';
 const CATALOG_URL = `${API_URL.replace(/\/$/, '')}/api/missions/agent-catalog`;
 
 export async function getAgents(signal) {

@@ -13,7 +13,7 @@ import org.springframework.data.domain.*;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.mission.dto.MissionRequest;
-import tn.esprit.mission.entity.Mission;
+import tn.esprit.mission.dto.MissionResponse;
 import tn.esprit.mission.service.MissionService;
 
 @RestController
@@ -45,10 +45,10 @@ public class MissionController {
     @Operation(summary = "Creer une mission")
     @ApiResponse(responseCode = "201", description = "Mission creee")
     @ApiResponse(responseCode = "400", description = "Donnees invalides", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<Mission> create(
+    public ResponseEntity<MissionResponse> create(
         @Valid @RequestBody MissionRequest request
     ) {
-        Mission created = service.create(request);
+        MissionResponse created = service.create(request);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
             .path("/{id}").buildAndExpand(created.getId()).toUri();
         return ResponseEntity.created(location).body(created);
@@ -58,7 +58,7 @@ public class MissionController {
     @Operation(summary = "Lister les missions avec recherche et pagination")
     @ApiResponse(responseCode = "200", description = "Page de missions")
     @ApiResponse(responseCode = "400", description = "Pagination invalide", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public Page<Mission> findAll(
+    public Page<MissionResponse> findAll(
         @RequestParam(defaultValue = "") String search,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "10") int size
@@ -76,8 +76,8 @@ public class MissionController {
     @Operation(summary = "Consulter une mission par identifiant")
     @ApiResponse(responseCode = "200", description = "Mission trouvee")
     @ApiResponse(responseCode = "404", description = "Mission introuvable", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public Mission findById(@Parameter(description = "Identifiant de mission", example = "1") @PathVariable Long id) {
-        return service.get(id);
+    public MissionResponse findById(@Parameter(description = "Identifiant de mission", example = "1") @PathVariable Long id) {
+        return service.findById(id);
     }
 
     @PutMapping("/{id}")
@@ -85,7 +85,7 @@ public class MissionController {
     @ApiResponse(responseCode = "200", description = "Mission modifiee")
     @ApiResponse(responseCode = "400", description = "Donnees invalides", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "404", description = "Mission introuvable", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public Mission update(
+    public MissionResponse update(
         @Parameter(description = "Identifiant de mission", example = "1") @PathVariable Long id,
         @Valid @RequestBody MissionRequest request
     ) {
@@ -106,8 +106,8 @@ public class MissionController {
     @Operation(summary = "Dupliquer une mission et son workflow")
     @ApiResponse(responseCode = "201", description = "Copie creee")
     @ApiResponse(responseCode = "404", description = "Mission introuvable", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<Mission> duplicate(@Parameter(description = "Identifiant de mission", example = "1") @PathVariable Long id) {
-        Mission created = service.duplicate(id);
+    public ResponseEntity<MissionResponse> duplicate(@Parameter(description = "Identifiant de mission", example = "1") @PathVariable Long id) {
+        MissionResponse created = service.duplicate(id);
         URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
             .path("/api/missions/{id}").buildAndExpand(created.getId()).toUri();
         return ResponseEntity.created(location).body(created);

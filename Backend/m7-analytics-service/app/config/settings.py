@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     database_url: str = 'mysql+pymysql://m7@127.0.0.1:3306/m7_analytics'
     app_host: str = '127.0.0.1'
     app_port: int = 8087
+    api_root_path: str = '/m7'
     cors_origins: list[str] = ['http://localhost:5177', 'http://127.0.0.1:5177']
     auth_mode: Literal['dev', 'keycloak'] = 'dev'
     keycloak_issuer: str = 'http://localhost:8180/realms/ai-lab'

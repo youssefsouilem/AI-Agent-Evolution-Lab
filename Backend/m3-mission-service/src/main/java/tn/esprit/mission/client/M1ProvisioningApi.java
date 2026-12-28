@@ -4,8 +4,16 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.*;
 
-@FeignClient(name = "m1-agent-service", contextId = "m1Provisioning", url = "${m1.base-url:http://localhost:8081}")
+@FeignClient(name = "${m1.service-id:agent-service}", contextId = "m1Provisioning",
+    url = "${m1.base-url:}")
 public interface
+
+
+
+
+
+
+
 M1ProvisioningApi {
     @PostMapping(value = "/api/agents/provision", consumes = "application/json")
     JsonNode provision(@RequestBody JsonNode request,

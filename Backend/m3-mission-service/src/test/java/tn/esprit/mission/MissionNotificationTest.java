@@ -23,7 +23,10 @@ class MissionNotificationTest {
     @Test void sendsNotificationOnlyAfterSuccessfulSaveAndKeepsTheSavedRestResponse() {
         var saved = new Mission();saved.setId(31L);saved.setName("Rapport QA");
         when(repository.save(any())).thenReturn(saved);
-        assertSame(saved, service(true).create(request));
+        var response = service(true).create(request);
+        assertEquals(saved.getId(), response.getId());
+        assertEquals(saved.getName(), response.getName());
+        assertFalse(response.getClass().isAnnotationPresent(jakarta.persistence.Entity.class));
         var order = inOrder(repository,producer);
         order.verify(repository).save(any());
         order.verify(producer).envoyerNotification("Nouvelle mission disponible : Rapport QA");

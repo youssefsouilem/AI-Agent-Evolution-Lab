@@ -17,6 +17,11 @@ from main import app
 
 client = TestClient(app)
 
+@pytest.fixture(autouse=True)
+def isolated_m1_address(monkeypatch):
+    # Ces tests substituent le transport HTTP ; pas de dépendance à un Eureka réel.
+    monkeypatch.setenv('M1_BASE_URL', 'http://localhost:8081')
+
 @pytest.fixture(scope='session', autouse=True)
 def close_test_database():
     yield
@@ -54,6 +59,34 @@ def test_parallel_and_join():
     data = response.json()
     assert data['status'] == 'COMPLETED'
     assert set(data['state']['outputs']) == {'x', 'y', 'synthesis'}
+
+
+def test_authenticated_delegation_reaches_parallel_workers_without_checkpointing_jwt(monkeypatch):
+    monkeypatch.setenv('ORCHESTRATOR_TOKEN', 'test-bridge-key')
+    monkeypatch.setattr(w, 'M1_MODE', 'real')
+    seen = []
+    def post(url, **kwargs):
+        seen.append(kwargs['headers'].get('Authorization'))
+        assert 'private-user-jwt' not in json.dumps(kwargs['json'])
+        return httpx.Response(200, json={'status': 'COMPLETED', 'output': 'Résultat', 'versionId': 21}, request=httpx.Request('POST', url))
+    monkeypatch.setattr(w.httpx, 'post', post)
+    payload = dict(mission_id=1, execution_id=str(uuid4()), instruction='Addition', stages=[dict(kind='parallel', agents=[agent('x'), agent('y')])])
+    headers = {'Authorization': 'Bearer test-bridge-key', 'X-M1-Authorization': 'Bearer private-user-jwt'}
+    response = client.post('/api/orchestrator/execute', json=payload, headers=headers)
+    assert response.status_code == 200
+    assert response.json()['status'] == 'COMPLETED', response.text
+    assert seen == ['Bearer private-user-jwt', 'Bearer private-user-jwt']
+    assert 'private-user-jwt' not in response.text
+    from m1_access import caller_authorization
+    assert caller_authorization.get() == ''
+
+
+def test_delegation_requires_authenticated_java_bridge(monkeypatch):
+    monkeypatch.delenv('ORCHESTRATOR_TOKEN', raising=False)
+    response = client.post('/api/orchestrator/execute', json={}, headers={'X-M1-Authorization': 'Bearer caller'})
+    assert response.status_code == 503
+    monkeypatch.setenv('ORCHESTRATOR_TOKEN', 'bridge')
+    assert client.post('/api/orchestrator/execute', json={}, headers={'Authorization': 'Bearer wrong'}).status_code == 401
 
 def test_failure_is_not_a_pause(monkeypatch):
     monkeypatch.setattr(w, 'execute_agent', lambda **kwargs: {'status': 'FAILED', 'error': 'M1 indisponible'})

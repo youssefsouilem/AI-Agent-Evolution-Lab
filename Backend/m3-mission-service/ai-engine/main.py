@@ -4,6 +4,7 @@ import hmac
 from typing import Literal
 from uuid import uuid4
 from workflow import execution_lock
+from m1_access import caller_authorization
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -26,7 +27,16 @@ async def protect_orchestrator(request: Request, call_next):
     token = os.getenv("ORCHESTRATOR_TOKEN", "")
     if token and request.url.path.startswith("/api/") and not hmac.compare_digest(request.headers.get("Authorization", ""), "Bearer " + token):
         return JSONResponse(status_code=401, content={"detail": "Authentification du service requise"})
-    return await call_next(request)
+    delegated = request.headers.get("X-M1-Authorization", "")
+    if delegated and not token:
+        return JSONResponse(status_code=503, content={"detail": "Authentification du pont M3 requise avant délégation"})
+    if delegated and not delegated.startswith("Bearer "):
+        return JSONResponse(status_code=400, content={"detail": "Identité déléguée invalide"})
+    context = caller_authorization.set(delegated)
+    try:
+        return await call_next(request)
+    finally:
+        caller_authorization.reset(context)
 
 
 class Parent(BaseModel):

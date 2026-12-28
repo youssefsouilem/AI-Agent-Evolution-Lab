@@ -6,6 +6,7 @@ import jwt
 from jwt import PyJWKClient
 
 from fastapi import Depends, Header, Request
+from fastapi.security import HTTPBearer
 
 from app.exceptions.handlers import AppError
 
@@ -17,7 +18,8 @@ class Principal:
 
 
 def current_user(request: Request, x_dev_user: str | None = Header(default=None),
-                 x_dev_role: str | None = Header(default=None)) -> Principal:
+                 x_dev_role: str | None = Header(default=None),
+                 _bearer=Depends(HTTPBearer(auto_error=False, scheme_name='KeycloakBearer'))) -> Principal:
     settings = request.app.state.settings
     if settings.auth_mode == 'keycloak':
         authorization = request.headers.get('Authorization', '')

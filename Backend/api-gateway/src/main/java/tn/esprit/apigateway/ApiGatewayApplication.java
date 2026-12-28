@@ -18,8 +18,13 @@ public class ApiGatewayApplication {
     @Bean
     public RouteLocator gatewayRoutes(RouteLocatorBuilder builder) {
         return builder.routes()
+                // Préfixes sans ambiguïté, en particulier pour /api/executions.
+                .route("m3-prefixed", r -> r.path("/m3/**")
+                        .filters(f -> f.stripPrefix(1)).uri("lb://m3-mission-service"))
+                .route("m1-prefixed", r -> r.path("/m1/**")
+                        .filters(f -> f.stripPrefix(1)).uri("lb://agent-service"))
                 // M1 - Agents
-                .route("m1-agent", r -> r.path("/api/agents", "/api/agents/**")
+                .route("m1-agent", r -> r.path("/api/agents", "/api/agents/**", "/api/me", "/api/llm/**", "/api/admin/**")
                         .uri("lb://agent-service"))
                 // M2 - Sécurité MCP (outils)
                 .route("m2-mcp-security", r -> r.path("/api/tools", "/api/tools/**",
@@ -80,6 +85,9 @@ public class ApiGatewayApplication {
                 .route("docs-m6", r -> r.path("/docs/m6")
                         .filters(f -> f.setPath("/v3/api-docs").preserveHostHeader())
                         .uri("lb://AnomalyDetection"))
+                .route("docs-m7", r -> r.path("/docs/m7")
+                        .filters(f -> f.setPath("/openapi.json"))
+                        .uri("lb://m7-analytics-service"))
                 .build();
     }
 

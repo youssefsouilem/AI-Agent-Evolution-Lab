@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Annotated, TypedDict, Literal
 
 import httpx
+from m1_access import agent_url, authorization
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import Command, Send, interrupt
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -62,11 +63,11 @@ def execute_agent(agent_id, instruction, context, version_id):
                     "valid": True, "tokensUsed": 0, "durationMs": 0
                 }
             elif M1_MODE == "real":
-                url = (M1_EXECUTE_URL.format(agent_id=agent_id) if M1_EXECUTE_URL
-                       else f"{M1_BASE_URL}/api/agents/{agent_id}/execute")
+                url = (M1_EXECUTE_URL.format(agent_id=agent_id) if M1_EXECUTE_URL else agent_url(agent_id))
                 headers = {"Idempotency-Key": key}
-                if os.getenv("M1_BEARER_TOKEN"):
-                    headers["Authorization"] = "Bearer " + os.environ["M1_BEARER_TOKEN"]
+                bearer = authorization()
+                if bearer:
+                    headers["Authorization"] = bearer
                 response = httpx.post(url, json={
                     "versionId": int(version_id),
                     "input": instruction + "\n\nObjectif de mission : " + context.get("instruction", "") + "\nEntrée propre à l'étape : " + (context.get("inputMapping") or "") + "\nSortie attendue : " + (context.get("expectedOutput") or "") + "\n\nRésultats précédents :\n" + json.dumps(context.get("outputs", {}), ensure_ascii=False),

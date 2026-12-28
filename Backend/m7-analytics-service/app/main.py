@@ -36,7 +36,10 @@ def create_app(settings=None):
             await eureka.init_async(eureka_server=settings.eureka_server_url, app_name='m7-analytics-service',
                                     instance_id=f'm7-analytics-service:{settings.service_host}:{settings.service_port}',
                                     instance_host=settings.service_host, instance_port=settings.service_port,
-                                    health_check_url=f'http://{settings.service_host}:{settings.service_port}/health', should_discover=False)
+                                    health_check_url=f'http://{settings.service_host}:{settings.service_port}/health',
+                                    status_page_url=f'http://{settings.service_host}:{settings.service_port}/info',
+                                    home_page_url=f'http://{settings.service_host}:{settings.service_port}/',
+                                    should_discover=False)
         task = asyncio.create_task(app.state.collector.run()) if settings.collection_enabled else None
         try:
             yield
@@ -50,7 +53,8 @@ def create_app(settings=None):
                 await eureka.stop_async()
             engine.dispose()
 
-    app = FastAPI(title='M7 — Analyse & Audit', version='1.0.0', lifespan=lifespan)
+    app = FastAPI(title='M7 — Analyse & Audit', version='1.0.0', lifespan=lifespan,
+                  root_path=settings.api_root_path)
     app.state.settings, app.state.engine, app.state.sessions = settings, engine, sessions
     app.state.collector = CollectionService(settings, sessions)
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
@@ -58,6 +62,12 @@ def create_app(settings=None):
                        allow_headers=['Authorization', 'Content-Type', 'X-Dev-User', 'X-Dev-Role'])
     register_handlers(app)
     app.include_router(router)
+
+    # Atelier Actuator : équivalent Python de /actuator/info, sans secrets.
+    @app.get('/info', tags=['Health'])
+    def info():
+        return {'app': {'name': 'm7-analytics-service', 'version': app.version,
+                        'description': 'Analyse, audit et graphe de connaissances de la plateforme'}}
 
     @app.get('/health', tags=['Health'])
     def health():

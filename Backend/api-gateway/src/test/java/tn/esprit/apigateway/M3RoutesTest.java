@@ -53,7 +53,7 @@ class M3RoutesTest {
     @Test
     void otherServicesKeepTheirOwnRoutes() {
         var routes = routes();
-        assertEquals(14, routes.size());
+        assertEquals(routes.size(), routes.stream().map(Route::getId).distinct().count(), "Identifiants de routes uniques");
         for (String[] target : List.of(
                 new String[]{"/api/agents/1", "agent-service"},
                 new String[]{"/api/tools/1", "m2-mcp-security-service"},
@@ -72,6 +72,19 @@ class M3RoutesTest {
             assertEquals(1, matching.size(), target[0]);
             assertEquals(target[1].contains("://") ? target[1] : "lb://" + target[1],
                     matching.get(0).getUri().toString());
+        }
+    }
+
+    @Test
+    void prefixesSeparateM1AndM3Executions() {
+        var routes = routes();
+        for (String[] target : List.of(new String[]{"/m3/api/executions/7", "lb://m3-mission-service"},
+                new String[]{"/m1/api/executions/7", "lb://agent-service"},
+                new String[]{"/api/me", "lb://agent-service"},
+                new String[]{"/api/admin/users", "lb://agent-service"})) {
+            var matching = routes.stream().filter(r -> matches(r, target[0])).toList();
+            assertEquals(1, matching.size(), target[0]);
+            assertEquals(target[1], matching.get(0).getUri().toString());
         }
     }
 }
