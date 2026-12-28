@@ -18,7 +18,8 @@ if ($Component -eq 'Engine') {
     exit $LASTEXITCODE
 }
 if ($Component -eq 'Backend') {
-    & (Find-Maven) spring-boot:run -q '-Dspring-boot.run.profiles=m1,eureka,rabbitmq,keycloak' '-Dspring-boot.run.jvmArguments=-Xmx384m'
+    # Tous les composants de ce lanceur tournent sur ce PC : ne pas annoncer une IP Wi-Fi changeante.
+    & (Find-Maven) spring-boot:run -q '-Dspring-boot.run.profiles=m1,eureka,rabbitmq,keycloak' '-Dspring-boot.run.jvmArguments=-Xmx384m' '-Dspring-boot.run.arguments=--eureka.instance.ip-address=127.0.0.1 --eureka.instance.hostname=localhost'
     exit $LASTEXITCODE
 }
 if (-not (Test-Path -LiteralPath $python)) { throw 'Installez les dépendances Python dans ai-engine/.venv avec requirements.lock.txt.' }
