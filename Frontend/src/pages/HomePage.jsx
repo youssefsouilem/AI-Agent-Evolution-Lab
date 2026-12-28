@@ -29,8 +29,9 @@ const MODULES = [
     code: 'M2',
     description: 'Protocoles de sécurité et intégration des outils tiers via le Model Context Protocol.',
     icon: Lock,
-    status: 'coming_soon',
-    statusLabel: 'Bientôt',
+    to: '/mcp-security/tools',
+    status: 'available',
+    statusLabel: 'Disponible',
   },
   {
     id: 'missions',

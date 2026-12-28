@@ -1,0 +1,1817 @@
+{
+  "info": {
+    "name": "M2 - MCP & Security (Gateway + Keycloak)",
+    "description": "Si M2 tourne dans Docker : mettre la variable serveurMcp à http://mcp-demo-server:8094. L'utilisateur doit avoir au moins un agent dans M1.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1 - Connexion Keycloak",
+      "item": [
+        {
+          "name": "Connexion utilisateur",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/token",
+              "host": [
+                "{{keycloak}}"
+              ],
+              "path": [
+                "realms",
+                "{{realm}}",
+                "protocol",
+                "openid-connect",
+                "token"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "ai-lab-frontend"
+                },
+                {
+                  "key": "username",
+                  "value": "{{utilisateur}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{motDePasse}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : connexion réussie', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Connexion admin",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/token",
+              "host": [
+                "{{keycloak}}"
+              ],
+              "path": [
+                "realms",
+                "{{realm}}",
+                "protocol",
+                "openid-connect",
+                "token"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "ai-lab-frontend"
+                },
+                {
+                  "key": "username",
+                  "value": "{{admin}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{motDePasseAdmin}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : connexion réussie', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('tokenAdmin', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Agents de l'utilisateur (M1)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{m1}}/api/agents",
+              "host": [
+                "{{m1}}"
+              ],
+              "path": [
+                "api",
+                "agents"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : agents reçus', () => pm.response.to.have.status(200));",
+                  "pm.test('Au moins un agent (sinon, en créer un sur le site)', () => pm.expect(pm.response.json().length).to.be.above(0));",
+                  "pm.collectionVariables.set('agentId', pm.response.json()[0].id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2 - Serveurs MCP (CRUD, administrateur)",
+      "item": [
+        {
+          "name": "CREATE - Ajouter un serveur MCP",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tool-connections",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tool-connections"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Serveur Postman\",\n  \"adresse\": \"{{serveurMcp}}\",\n  \"typeTransport\": \"HTTP\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 : serveur ajouté', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('serveurId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "READ - Lister les serveurs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tool-connections",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tool-connections"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : liste reçue', () => pm.response.to.have.status(200));",
+                  "pm.test('Le serveur est dans la liste', () => pm.expect(pm.response.json().map(s => String(s.id))).to.include(String(pm.collectionVariables.get('serveurId'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "READ - Lire le serveur",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tool-connections/{{serveurId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tool-connections",
+                "{{serveurId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : serveur reçu', () => pm.response.to.have.status(200));",
+                  "pm.test('Pas encore vérifié', () => pm.expect(pm.response.json().etat).to.eql('NON_VERIFIE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UPDATE - Modifier le serveur",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tool-connections/{{serveurId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tool-connections",
+                "{{serveurId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Serveur Postman modifié\",\n  \"adresse\": \"{{serveurMcp}}\",\n  \"typeTransport\": \"HTTP\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : serveur modifié', () => pm.response.to.have.status(200));",
+                  "pm.test('Nouveau nom', () => pm.expect(pm.response.json().nom).to.eql('Serveur Postman modifié'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ACTION - Découvrir les outils (protocole MCP)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tool-connections/{{serveurId}}/discover",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tool-connections",
+                "{{serveurId}}",
+                "discover"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : outils découverts', () => pm.response.to.have.status(200));",
+                  "const outil = pm.response.json().find(o => o.nom === 'analyser_ventes');",
+                  "pm.test('Outil désactivé par défaut', () => pm.expect(outil.actif).to.eql(false));",
+                  "pm.collectionVariables.set('outilId', outil.id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3 - Droits des agents",
+      "item": [
+        {
+          "name": "Exécuter un outil désactivé (403)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tools/{{outilId}}/execute",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tools",
+                "{{outilId}}",
+                "execute"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"agentId\": \"{{agentId}}\", \"arguments\": { \"dataset\": \"ventes-2026\" } }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 : accès refusé', () => pm.response.to.have.status(403));",
+                  "pm.test('Motif : outil désactivé', () => pm.expect(pm.response.json().detail).to.include('TOOL_DISABLED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Activer l'outil",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tools/{{outilId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tools",
+                "{{outilId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"actif\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : outil activé', () => pm.response.to.have.status(200));",
+                  "pm.test('actif = true', () => pm.expect(pm.response.json().actif).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Droit avant autorisation (false)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tools/authorize",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tools",
+                "authorize"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"agentId\": \"{{agentId}}\", \"toolId\": {{outilId}} }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : réponse reçue', () => pm.response.to.have.status(200));",
+                  "pm.test('Refusé par défaut', () => pm.expect(pm.response.json()).to.eql({ authorized: false, reason: 'AGENT_NOT_ALLOWED' }));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Autoriser l'agent (M2 vérifie dans M1 par OpenFeign)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tools/{{outilId}}/permissions",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tools",
+                "{{outilId}}",
+                "permissions"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"politiqueId\": null, \"autorisations\": [ { \"identifiantAgent\": \"{{agentId}}\", \"autorisee\": true } ] }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : droit enregistré', () => pm.response.to.have.status(200));",
+                  "pm.test('Agent autorisé', () => pm.expect(pm.response.json().autorisations[0].autorisee).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Autoriser un agent inconnu de M1 (404)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tools/{{outilId}}/permissions",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tools",
+                "{{outilId}}",
+                "permissions"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"politiqueId\": null,\n  \"autorisations\": [\n    {\n      \"identifiantAgent\": \"999999\",\n      \"autorisee\": true\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 : agent introuvable', () => pm.response.to.have.status(404));",
+                  "pm.test('Format Problem Details', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json()).to.have.property('detail'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Droit après autorisation (true)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tools/authorize",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tools",
+                "authorize"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"agentId\": \"{{agentId}}\", \"toolId\": {{outilId}} }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : réponse reçue', () => pm.response.to.have.status(200));",
+                  "pm.test('Autorisé', () => pm.expect(pm.response.json().authorized).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Catalogue pour cet agent",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tools?agentId={{agentId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tools"
+              ],
+              "query": [
+                {
+                  "key": "agentId",
+                  "value": "{{agentId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : catalogue reçu', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json().find(t => String(t.id) === String(pm.collectionVariables.get('outilId')));",
+                  "pm.test('Outil autorisé pour cet agent', () => pm.expect(o.autorisePourAgent).to.eql(true));",
+                  "pm.test('Champs lus par M1', () => pm.expect(o).to.include.keys('id', 'name', 'description', 'inputSchema'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exécuter l'outil",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tools/{{outilId}}/execute",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tools",
+                "{{outilId}}",
+                "execute"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"agentId\": \"{{agentId}}\", \"arguments\": { \"dataset\": \"ventes-2026\" } }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : outil exécuté', () => pm.response.to.have.status(200));",
+                  "pm.test('Réponse lue par M1 : status et output', () => { pm.expect(pm.response.json().status).to.eql('SUCCESS'); pm.expect(pm.response.json().output).to.include('ventes-2026'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exécuter sans argument obligatoire (INVALID)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tools/{{outilId}}/execute",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tools",
+                "{{outilId}}",
+                "execute"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"agentId\": \"{{agentId}}\", \"arguments\": {} }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : réponse de l\\'outil', () => pm.response.to.have.status(200));",
+                  "pm.test('status = INVALID', () => pm.expect(pm.response.json().status).to.eql('INVALID'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4 - Politiques d'accès (CRUD, administrateur)",
+      "item": [
+        {
+          "name": "CREATE - Créer une politique",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/policies",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "policies"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Politique Postman\",\n  \"description\": \"Test\",\n  \"active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 : politique créée', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('politiqueId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CREATE - Même nom (409)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/policies",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "policies"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Politique Postman\",\n  \"active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 : nom déjà utilisé', () => pm.response.to.have.status(409));",
+                  "pm.test('Format Problem Details', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json()).to.have.property('detail'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "READ - Lister",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/policies",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "policies"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : liste reçue', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UPDATE - Désactiver",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/policies/{{politiqueId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "policies",
+                "{{politiqueId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Politique Postman\",\n  \"description\": \"Test\",\n  \"active\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : politique modifiée', () => pm.response.to.have.status(200));",
+                  "pm.test('active = false', () => pm.expect(pm.response.json().active).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE - Supprimer",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/policies/{{politiqueId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "policies",
+                "{{politiqueId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 : politique supprimée', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "READ - Vérifier la suppression (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/policies/{{politiqueId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "policies",
+                "{{politiqueId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 : politique introuvable', () => pm.response.to.have.status(404));",
+                  "pm.test('Format Problem Details', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json()).to.have.property('detail'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5 - Connecteurs (administrateur)",
+      "item": [
+        {
+          "name": "Galerie",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/connectors",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "connectors"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : galerie reçue', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tester le serveur de démonstration",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/connectors/demo/test",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "connectors",
+                "demo",
+                "test"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"adresse\": \"{{serveurMcp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : test effectué', () => pm.response.to.have.status(200));",
+                  "pm.test('Connexion réussie', () => pm.expect(pm.response.json().ok).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Serveur MCP injoignable (502)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/connectors/slack/connect",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "connectors",
+                "slack",
+                "connect"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"adresse\": \"http://localhost:9\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('502 : serveur injoignable', () => pm.response.to.have.status(502));",
+                  "pm.test('Format Problem Details', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json()).to.have.property('detail'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nettoyage - Trouver le connecteur de test",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/connectors",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "connectors"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('slackId', pm.response.json().find(c => c.id === 'slack').serveurId);",
+                  "pm.test('200 : galerie reçue', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nettoyage - Supprimer le connecteur de test",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tool-connections/{{slackId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tool-connections",
+                "{{slackId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 : supprimé', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6 - Sécurité et erreurs",
+      "item": [
+        {
+          "name": "Sans jeton (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tools",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tools"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 : jeton obligatoire', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Page admin avec un simple utilisateur (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tool-connections",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tool-connections"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 : réservé à l\\'administrateur', () => pm.response.to.have.status(403));",
+                  "pm.test('Format Problem Details', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json()).to.have.property('detail'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exécuter avec l'agent d'un autre utilisateur (403)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tools/{{outilId}}/execute",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tools",
+                "{{outilId}}",
+                "execute"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"agentId\": \"999999\",\n  \"arguments\": {\n    \"dataset\": \"x\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 : agent refusé', () => pm.response.to.have.status(403));",
+                  "pm.test('Format Problem Details', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json()).to.have.property('detail'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Champs invalides (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tool-connections",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tool-connections"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"\",\n  \"adresse\": \"ftp://x\",\n  \"typeTransport\": \"HTTP\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 : données refusées', () => pm.response.to.have.status(400));",
+                  "pm.test('Format Problem Details', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json()).to.have.property('detail'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "JSON illisible (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tool-connections",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tool-connections"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"nom\": ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 : corps refusé', () => pm.response.to.have.status(400));",
+                  "pm.test('Format Problem Details', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json()).to.have.property('detail'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Transport non géré (422)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tool-connections",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tool-connections"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"x\",\n  \"adresse\": \"cmd\",\n  \"typeTransport\": \"STDIO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 : transport refusé', () => pm.response.to.have.status(422));",
+                  "pm.test('Format Problem Details', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json()).to.have.property('detail'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Serveur inconnu (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tool-connections/999999",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tool-connections",
+                "999999"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 : introuvable', () => pm.response.to.have.status(404));",
+                  "pm.test('Format Problem Details', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json()).to.have.property('detail'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7 - Swagger et suppression",
+      "item": [
+        {
+          "name": "Documentation de M2 par la Gateway",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/docs/m2",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "docs",
+                "m2"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 : OpenAPI reçu', () => pm.response.to.have.status(200));",
+                  "pm.test('Routes et sécurité documentées', () => { const d = pm.response.json(); pm.expect(d.paths).to.have.property('/api/tools/{id}/execute'); pm.expect(d.components.securitySchemes).to.have.property('bearer'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE - Supprimer le serveur, ses outils et leurs droits",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tool-connections/{{serveurId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tool-connections",
+                "{{serveurId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 : serveur supprimé', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "READ - Vérifier la suppression (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/tool-connections/{{serveurId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "tool-connections",
+                "{{serveurId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 : introuvable', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8089"
+    },
+    {
+      "key": "m1",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "keycloak",
+      "value": "http://localhost:8180"
+    },
+    {
+      "key": "realm",
+      "value": "ai-lab"
+    },
+    {
+      "key": "serveurMcp",
+      "value": "http://localhost:8094"
+    },
+    {
+      "key": "utilisateur",
+      "value": "roua"
+    },
+    {
+      "key": "motDePasse",
+      "value": "roua-temp-change-me"
+    },
+    {
+      "key": "admin",
+      "value": "root"
+    },
+    {
+      "key": "motDePasseAdmin",
+      "value": "root-temp-change-me"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "tokenAdmin",
+      "value": ""
+    },
+    {
+      "key": "agentId",
+      "value": ""
+    },
+    {
+      "key": "serveurId",
+      "value": ""
+    },
+    {
+      "key": "outilId",
+      "value": ""
+    },
+    {
+      "key": "politiqueId",
+      "value": ""
+    },
+    {
+      "key": "slackId",
+      "value": ""
+    }
+  ]
+}

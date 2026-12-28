@@ -1,0 +1,70 @@
+/* Styles du module M2 : tout est préfixé .m2 pour ne pas entrer en conflit avec les autres modules */
+.m2{--p:#6D5BD0;--p-dark:#4B3BB0;--soft:#F4F2FF;--text:#1E1B3A;--muted:#6B6885;--line:#E8E6F0;
+  padding:32px 40px;color:var(--text);font-family:'DM Sans',system-ui,sans-serif;display:flex;flex-direction:column;gap:20px}
+.m2 h1{margin:0;font-size:28px}.m2 h2{margin:0 0 8px;font-size:16px}
+.m2-crumb{margin:0;font-size:13px;color:var(--muted)}
+.m2-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.m2-sub{margin:6px 0 0;font-size:14px;color:var(--muted)}
+.m2-muted{font-size:13px;color:var(--muted)}.m2-accent{color:var(--p-dark)}
+.m2-mono{font-family:'DM Mono',ui-monospace,monospace;font-weight:500}
+.m2-card{border:1px solid var(--line);border-radius:14px;padding:18px;background:#fff;box-sizing:border-box}
+.m2-stats{display:flex;gap:16px}.m2-stats .m2-card{flex:1;display:flex;flex-direction:column;gap:4px}
+.m2-stats strong{font-size:30px}
+.m2-btn,.m2-btn-ghost,.m2-btn-small{font:700 14px 'DM Sans',system-ui,sans-serif;border-radius:10px;cursor:pointer}
+.m2-btn{background:var(--p);color:#fff;border:0;padding:12px 18px}
+.m2-btn:hover:not(:disabled){background:var(--p-dark)}
+.m2-btn-ghost{background:#fff;color:var(--text);border:1px solid var(--line);padding:12px 18px}
+.m2-btn-small{background:#fff;color:var(--p-dark);border:1px solid #D5D0F2;padding:7px 12px;font-size:12px;border-radius:8px}
+.m2 button:disabled{opacity:.55;cursor:not-allowed}
+.m2 button:focus-visible,.m2 input:focus-visible,.m2 select:focus-visible{outline:2px solid var(--p);outline-offset:2px}
+.m2-full{width:100%;margin-top:16px}
+.m2-table{width:100%;border-collapse:collapse;font-size:14px}
+.m2-table th{text-align:left;font-size:12px;font-weight:500;color:var(--muted);padding:0 8px 10px}
+.m2-table td{padding:12px 8px;border-top:1px solid #EFEDF6}
+.m2-table tr.selected td{background:var(--soft)}
+.m2-link{background:none;border:0;padding:0;color:var(--text);cursor:pointer;font-size:14px}
+.m2-badge{padding:4px 10px;border-radius:99px;font-size:12px;font-weight:700;display:inline-block}
+.m2-badge.ok{background:#E3F5EA;color:#1B6B3A}.m2-badge.off{background:#EFEEF4;color:#55526E}.m2-badge.err{background:#FDE7E7;color:#9B1C1C}
+.m2-switch{width:40px;height:22px;border-radius:99px;background:#9A97B3;position:relative;border:0;padding:0;cursor:pointer}
+.m2-switch::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.m2-switch.on{background:var(--p)}.m2-switch.on::after{left:21px}
+.m2-input,.m2-field input,.m2-field select{border:1px solid var(--line);border-radius:10px;padding:11px 14px;font:14px 'DM Sans',system-ui,sans-serif;min-width:240px;box-sizing:border-box;background:#fff;color:var(--text)}
+.m2-filters{display:flex;gap:12px}
+.m2-split{display:flex;gap:16px;align-items:flex-start}.m2-grow1{flex:1}.m2-grow2{flex:1.5}
+.m2-field{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);margin:10px 0}
+.m2-field input,.m2-field select{width:100%}
+.m2-line{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #EFEDF6;font-size:14px}
+.m2-check input{width:18px;height:18px;accent-color:var(--p)}
+.m2-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.m2-tool-card{display:flex;flex-direction:column;gap:12px}.m2-tool-desc{margin:0;font-size:14px;line-height:1.45;color:#4A4766}
+.m2-between{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.m2-pills{display:flex;gap:10px;flex-wrap:wrap}
+.m2-pill{padding:9px 16px;border-radius:99px;border:1px solid var(--line);background:#fff;font:14px 'DM Sans',system-ui,sans-serif;cursor:pointer}
+.m2-pill.active{background:var(--p);color:#fff;border-color:var(--p);font-weight:700}
+.m2-foot{margin:12px 8px 0}.m2-empty{text-align:center;color:var(--muted)}
+.m2-error{color:#9B1C1C;font-size:14px;margin:0}.m2-success{color:#1B6B3A;font-size:14px;margin:12px 0 0}
+.m2-overlay{position:fixed;inset:0;background:rgba(30,27,58,.4);display:flex;align-items:center;justify-content:center;z-index:50}
+.m2-modal{background:#fff;border-radius:16px;padding:28px;width:min(440px,92vw)}
+.m2-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+@media (max-width:900px){.m2{padding:20px}.m2-split,.m2-stats,.m2-filters{flex-direction:column}.m2-card{overflow-x:auto}}
+
+/* ---- Galerie de connecteurs (style Dify) ---- */
+.m2-badge.warn{background:#FFF1D6;color:#8A5A00}
+.m2-tabs{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.m2-tab{padding:8px 16px;border-radius:99px;border:1px solid var(--line);background:#fff;font:14px 'DM Sans',system-ui,sans-serif;color:#4A4766;cursor:pointer}
+.m2-tab.active{background:var(--p);color:#fff;border-color:var(--p);font-weight:700}
+.m2-grid4{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.m2-conn{display:flex;flex-direction:column;gap:10px;cursor:pointer;text-align:left}
+.m2-conn:hover{border-color:var(--p)}
+.m2-conn p{margin:0;font-size:13px;color:#4A4766;line-height:1.4;flex:1}
+.m2-tile{width:40px;height:40px;border-radius:10px;background:#E9E5FF;color:var(--p-dark);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.m2-row{display:flex;align-items:center;gap:12px}.m2-grow{flex:1}
+.m2-sidebar{width:200px;flex-shrink:0;display:flex;flex-direction:column;gap:4px}
+.m2-sidebar button{text-align:left;padding:10px 12px;border-radius:10px;border:0;background:none;font:14px 'DM Sans',system-ui,sans-serif;color:#4A4766;cursor:pointer}
+.m2-sidebar button.active{background:#E9E5FF;color:var(--p-dark);font-weight:700}
+.m2-back{font-size:13px;color:var(--p-dark);text-decoration:none}
+.m2-test-ok{color:#1B6B3A;font-size:14px;margin:12px 0 0}.m2-test-ko{color:#9B1C1C;font-size:14px;margin:12px 0 0}
+@media (max-width:900px){.m2-sidebar{width:100%;flex-direction:row;flex-wrap:wrap}}
+a.m2-btn-small{text-decoration:none;display:inline-block}
+.m2-actions-cell{white-space:nowrap}.m2-actions-cell .m2-btn-small{margin-right:6px}
+.m2-btn-small.danger{color:#9B1C1C;border-color:#F3C6C6}.m2-btn.danger{background:#B42318}.m2-btn.danger:hover:not(:disabled){background:#8E1B12}
