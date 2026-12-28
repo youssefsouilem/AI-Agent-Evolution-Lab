@@ -22,6 +22,23 @@ import tn.esprit.mission.service.OrchestrationSettingsService;
 @Import({ MissionService.class, WorkflowService.class, OrchestrationSettingsService.class })
 class WorkflowPersistenceTest {
 
+    @Test
+    void updateResponseContainsThePersistedTimestamp() {
+        var created = missions.create(new MissionRequest("Calcul", "Calculer une somme exacte.", SelectionMode.MANUAL, 1, "test"));
+        // Date ancienne pour rendre le contrôle indépendant de la résolution de l'horloge Windows.
+        var oldTimestamp = java.time.Instant.parse("2000-01-01T00:00:00Z");
+        missions.get(created.getId()).setUpdatedAt(oldTimestamp);
+        var updated = missions.update(created.getId(),
+            new MissionRequest("Calcul modifié", "Calculer puis vérifier une somme exacte.", SelectionMode.MANUAL, 1, "test"));
+        entityManager.flush();
+        entityManager.clear();
+        // La base arrondit à la microseconde, contrairement à Instant côté Java.
+        assertTrue(Math.abs(java.time.Duration.between(
+            missions.get(created.getId()).getUpdatedAt(), updated.getUpdatedAt()).toNanos()) < 1000);
+        assertTrue(updated.getUpdatedAt().isAfter(oldTimestamp));
+        assertEquals("Calcul modifié", updated.getName());
+    }
+
     @MockitoBean
     tn.esprit.mission.producer.MissionProducer missionProducer;
 

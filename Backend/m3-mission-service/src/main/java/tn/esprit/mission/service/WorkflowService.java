@@ -5,6 +5,8 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.mission.dto.*;
+import tn.esprit.mission.mapper.MissionStepMapper;
+import tn.esprit.mission.mapper.WorkflowEdgeMapper;
 import tn.esprit.mission.entity.*;
 import tn.esprit.mission.enums.NodeType;
 import tn.esprit.mission.repository.*;
@@ -36,8 +38,8 @@ public class WorkflowService {
     public WorkflowResponse get(Long id) {
         missionService.get(id);
         return new WorkflowResponse(
-            steps.findByMissionIdOrderByStepOrderAsc(id),
-            edges.findByMissionId(id)
+            steps.findByMissionIdOrderByStepOrderAsc(id).stream().map(MissionStepMapper::toResponse).toList(),
+            edges.findByMissionId(id).stream().map(WorkflowEdgeMapper::toResponse).toList()
         );
     }
 

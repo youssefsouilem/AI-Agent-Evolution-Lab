@@ -1,7 +1,7 @@
 # M7 — Analyse, audit et KAG
 
 Service Python FastAPI autonome. Architecture : DTO, contrôleurs, services, repositories, entités et configuration.
-Le frontend React reste dans le projet séparé `M7-Frontend`.
+Le frontend React M7 est intégré au frontend commun (`Frontend/`, page `/analytics`). Le projet séparé `M7-Frontend` peut rester une version autonome de développement.
 
 ## Connexions
 
@@ -20,6 +20,7 @@ Le frontend React reste dans le projet séparé `M7-Frontend`.
 - Rôles USER/ADMIN provenant du jeton ; les en-têtes de développement sont ignorés en mode Keycloak.
 - Données utilisateur filtrées par `sub`. Les traces sans propriétaire sont réservées au périmètre plateforme ADMIN.
 - Enregistrement Eureka sous `m7-analytics-service`, arrêt propre et route Gateway `/m7/**` avec suppression du préfixe.
+- Atelier Eureka/Actuator : `/health` vérifie la base, `/info` expose le nom et la version ; `health_check_url` et `status_page_url` sont déclarés dans le lifespan Eureka. Un test vérifie aussi l'arrêt du client.
 - Réception REST `/api/events`, validation, dédoublonnage, historique, comparaisons, alertes, sources, relations et rapports.
 - Collecte périodique en lecture seule des API M1 à M6 configurées, avec statut visible pour chaque source.
 - Graphe de connaissances SQL persistant : événements, missions, exécutions, agents, versions et liens justifiés.
@@ -102,3 +103,7 @@ Ne jamais embarquer `.env`, `.venv`, les bases locales, les jetons ou les compte
 Le dossier `.venv` et `node_modules` du frontend sont des installations locales, pas du code métier à partager.
 
 Référence Keycloak pour le scope basic : https://www.keycloak.org/docs/latest/upgrading/index.html
+
+## Documentation via la Gateway
+
+Le portail `http://localhost:8089/swagger-ui.html` propose M7 ; son schéma est `/docs/m7`. La page native est `http://localhost:8089/m7/docs`. Le schéma déclare un jeton Bearer Keycloak et utilise `/m7` pour les essais. `API_ROOT_PATH` permet de configurer ce préfixe. Les routes de santé et d’information restent distinctes des données protégées.

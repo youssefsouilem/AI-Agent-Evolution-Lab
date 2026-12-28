@@ -1,5 +1,7 @@
 # Moteur LangGraph de M3
 
+Pour le démarrage réel avec Eureka, Keycloak et la Gateway, utiliser `../Start-M3.ps1` et consulter [le guide de communication](../../../Documentation/M3/COMMUNICATION-M3.md). Sans `M1_BASE_URL`, le moteur découvre M1 dans Eureka. M3 transmet le JWT du compte appelant dans `X-M1-Authorization`, avec un secret de pont distinct ; le JWT reste dans le contexte de la requête et n'est pas enregistré dans les checkpoints. Le mode mock ci-dessous sert uniquement aux essais autonomes.
+
 Ce service FastAPI exécute le workflow demandé par Spring Boot : étapes séquentielles, groupes parallèles, conditions et retours de correction explicitement bornés. Les checkpoints et le registre des appels sont conservés dans SQLite.
 
 ## Installation
