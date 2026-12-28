@@ -1,8 +1,12 @@
 package tn.esprit.agentservice.config;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.amqp.core.Binding;
+import org.springframework.amqp.core.BindingBuilder;
+import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
-import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
+import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -21,8 +25,20 @@ public class RabbitMQConfig {
     }
 
     @Bean
-    public Jackson2JsonMessageConverter jackson2JsonMessageConverter() {
-        return new Jackson2JsonMessageConverter();
+    public Queue agentEventsAuditQueue(
+            @Value("${app.events.queue-name:m1.agent-events.audit}") String queue
+    ) {
+        return QueueBuilder.durable(queue).build();
+    }
+
+    @Bean
+    public Binding agentEventsAuditBinding(Queue agentEventsAuditQueue, TopicExchange agentEventsExchange) {
+        return BindingBuilder.bind(agentEventsAuditQueue).to(agentEventsExchange).with("agent.#");
+    }
+
+    @Bean
+    public JacksonJsonMessageConverter jacksonJsonMessageConverter() {
+        return new JacksonJsonMessageConverter();
     }
 
     @Bean(destroyMethod = "shutdownNow")

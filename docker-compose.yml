@@ -1,0 +1,60 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    ports:
+      - "127.0.0.1:${RABBITMQ_AMQP_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-m1user}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-m1localpassword}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  m1-agent-service:
+    build:
+      context: ./Backend/m1-agent-service
+      args:
+        JAVA_VERSION: ${JAVA_VERSION:-17}
+    ports:
+      - "127.0.0.1:${M1_PORT:-8081}:8081"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      SPRING_DATASOURCE_URL: ${M1_DATASOURCE_URL:-jdbc:h2:file:/app/data/agentdb;AUTO_SERVER=TRUE}
+      SPRING_DATASOURCE_USERNAME: ${M1_DB_USERNAME:-sa}
+      SPRING_DATASOURCE_PASSWORD: ${M1_DB_PASSWORD:-}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-m1user}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-m1localpassword}
+      EUREKA_ENABLED: "false"
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/ai-lab}
+      TOOLS_SERVICE_URL: ${TOOLS_SERVICE_URL:-http://localhost:8082}
+      M1_DEMO_SEED: ${M1_DEMO_SEED:-false}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      JAVA_OPTS: ${JAVA_OPTS:-}
+    volumes:
+      - m1-data:/app/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8081/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+
+volumes:
+  rabbitmq-data:
+  m1-data:

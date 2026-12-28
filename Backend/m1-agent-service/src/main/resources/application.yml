@@ -43,9 +43,9 @@ spring:
     show-sql: true
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
-    port: 5672
-    username: guest
-    password: guest
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
     publisher-confirm-type: correlated
     publisher-returns: true
     template:
@@ -75,7 +75,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health
   health:
     rabbit:
       enabled: false
@@ -90,7 +90,7 @@ logging:
 app:
   events:
     agent-exchange: agent.events
-    queue-name: agent.events
+    queue-name: m1.agent-events.audit
     routing-keys:
       agent-created: agent.created
       agent-updated: agent.updated

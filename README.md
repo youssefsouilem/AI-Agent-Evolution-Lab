@@ -80,6 +80,8 @@ and supervise AI agents.
 | MySQL | 3306 | Databases of M2, M3, M4 |
 | PostgreSQL | 5432 | Database of M5 |
 | MongoDB | 27017 | Event store of M7 |
+
+For local development, RabbitMQ Management is the browser UI at `http://localhost:15672`. Port `5672` is the AMQP protocol used by applications and is not a browser page. The API Gateway listens at `http://localhost:8089`; use `http://localhost:8089/swagger-ui.html` for its public Swagger UI. A `401` on the gateway root or protected API routes without a Keycloak bearer token is expected; for unauthenticated M1 development requests use `http://localhost:8081` with M1's `dev` profile.
  
 
 

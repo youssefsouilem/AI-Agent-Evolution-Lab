@@ -12,6 +12,41 @@ $env:M1_DEMO_SEED = "true"
 .\mvnw.cmd spring-boot:run
 ```
 
+### Run M1 with Docker
+
+From the repository root, copy `.env.example` to `.env` if you want to customize the local defaults, then start RabbitMQ and M1:
+
+```powershell
+Copy-Item .env.example .env
+docker compose config
+docker compose up --build -d
+docker compose ps
+```
+
+M1 is available at `http://localhost:8081`, its health check at `http://localhost:8081/actuator/health`, and RabbitMQ Management at `http://localhost:15672` (`m1user` / `m1localpassword` by default). The dedicated RabbitMQ account is needed because RabbitMQ restricts `guest` to local connections from inside its own container. Create an agent with the dev profile to publish an event:
+
+```powershell
+$agent = Invoke-RestMethod http://localhost:8081/api/agents -Method Post `
+  -ContentType 'application/json' `
+  -Body '{"name":"Docker RabbitMQ test","description":"M1 event test"}'
+$agent.id
+
+$auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('m1user:m1localpassword'))
+$headers = @{ Authorization = "Basic $auth" }
+Invoke-RestMethod http://localhost:15672/api/queues/%2F/m1.agent-events.audit `
+  -Headers $headers
+$messages = Invoke-RestMethod http://localhost:15672/api/queues/%2F/m1.agent-events.audit/get `
+  -Method Post -Headers $headers -ContentType 'application/json' `
+  -Body '{"count":5,"ackmode":"ack_requeue_true","encoding":"auto","truncate":50000}'
+$messages | Select-Object routing_key, payload
+```
+
+In RabbitMQ Management, inspect the `agent.events` exchange and the `m1.agent-events.audit` queue. The audit queue retains the event until a consumer acknowledges it. M1 uses embedded file-backed H2, not a database server; the `m1-data` named volume persists its database. `rabbitmq-data` persists RabbitMQ data.
+
+To verify that a broker outage does not fail agent creation, stop only RabbitMQ, create another agent using the same POST command, and confirm the request returns normally. M1 logs a RabbitMQ delivery error and retains the outbox event for retry. Restart the broker with `docker compose start rabbitmq`; the dispatcher will retry it.
+
+Troubleshooting: use `docker compose logs m1-agent-service rabbitmq`; wait for both services to be `healthy` in `docker compose ps`; check that ports 8081, 5672, and 15672 are available. To remove the containers and reset both named volumes (this deletes the M1 database and RabbitMQ data), run `docker compose down -v`.
+
 Production uses a stateless Keycloak JWT resource server. Configure `KEYCLOAK_ISSUER_URI` to the realm issuer and set provider keys in the host/container environment before starting the service. Keys are read from the environment for provider calls; never add a key to source files, application YAML, HTTP examples, logs, or container images.
 
 | Variable | Default | Purpose |
@@ -22,6 +57,9 @@ Production uses a stateless Keycloak JWT resource server. Configure `KEYCLOAK_IS
 | `OPENROUTER_API_KEY` | unset | OpenRouter OpenAI-compatible endpoint |
 | `KEYCLOAK_ISSUER_URI` | `http://localhost:8180/realms/ai-lab` | JWT issuer |
 | `RABBITMQ_HOST` | `localhost` | RabbitMQ host |
+| `RABBITMQ_PORT` | `5672` | RabbitMQ port |
+| `RABBITMQ_USERNAME` | `guest` | RabbitMQ username |
+| `RABBITMQ_PASSWORD` | `guest` | RabbitMQ password |
 | `TOOLS_SERVICE_URL` | `http://localhost:8082` | M2 tool service |
 | `EUREKA_ENABLED` | `false` | Enable Eureka registration |
 | `M1_DEMO_SEED` | `false` | Seed three dev demo agents |
@@ -109,6 +147,8 @@ The agent-assist endpoint accepts optional `provider` and `model` fields alongsi
 ## Durable events
 
 Agent changes, versions, and finalized executions insert an outbox row in the same transaction. The scheduled dispatcher publishes oldest-ready events with correlated publisher confirms and mandatory returns; failures retry with exponential backoff and stable event IDs (at-least-once delivery). Dispatch holds a pessimistic row lock through confirmation, so concurrent instances cannot publish the same row simultaneously. Consumers must deduplicate on `eventId`.
+
+The durable `agent.events` topic exchange routes to the durable `m1.agent-events.audit` queue using `agent.#`. Messages are JSON and persistent. Local runs default to RabbitMQ at `localhost:5672` with guest credentials; set `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, and `RABBITMQ_PASSWORD` to override. Standard Spring environment properties such as `SPRING_RABBITMQ_HOST=rabbitmq` take precedence in Docker. M1 does not consume the audit queue.
 
 The `events` health contributor reports pending/failed counts; `DOWN` means failed events exist. Admins can inspect/retry failures at `/api/admin/outbox`. Payloads never contain user input, output, context, or credentials. Canonical keys are `eventType`, `producer`, and `occurredAt`. Legacy aliases `event`, `source`, and `timestamp` are temporary and controlled by `m1.events.legacy-aliases`; coordinate their removal with M7.
 
