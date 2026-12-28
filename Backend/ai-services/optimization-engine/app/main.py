@@ -97,6 +97,9 @@ def create_study(body: CreateStudy) -> dict:
             study.tell(t.number, state=TrialState.FAIL)
             interrupted += 1
     if not resumed:
+        # Gardés dans l'étude : "ask" en a besoin à chaque essai
+        study.set_user_attr("sampler", body.sampler)
+        study.set_user_attr("seed", body.seed)
         keys = body.searchSpace.keys()
         study.enqueue_trial({k: v for k, v in body.baselineParams.items() if k in keys})
     return {"studyId": body.studyId, "resumed": resumed, "interrupted": interrupted, "trials": len(study.trials)}
@@ -105,6 +108,9 @@ def create_study(body: CreateStudy) -> dict:
 @app.post("/studies/{study_id}/ask", dependencies=[Depends(guard)])
 def ask(study_id: int, body: AskBody) -> dict:
     study = load(study_id)
+    # Méthode et graine choisies par l'utilisateur. On ajoute le numéro de l'essai, sinon chaque essai aurait le même tirage.
+    seed = study.user_attrs.get("seed")
+    study.sampler = make_sampler(study.user_attrs.get("sampler", "TPE"), None if seed is None else seed + len(study.trials))
     trial = study.ask(fixed_distributions=distributions(body.searchSpace))
     return {"trialNumber": trial.number, "params": trial.params}
 
