@@ -41,6 +41,12 @@ import EditBenchmark from './pages/benchmark-safety/EditBenchmark'
 import BenchmarkStudio from './pages/benchmark-safety/BenchmarkStudio'
 import Security from './pages/benchmark-safety/Security'
 import Administration from './pages/benchmark-safety/Administration'
+import ConnectorGalleryPage from './pages/mcp-security/ConnectorGalleryPage'
+import ConnectorSetupPage from './pages/mcp-security/ConnectorSetupPage'
+import McpServersPage from './pages/mcp-security/McpServersPage'
+import ToolPermissionsPage from './pages/mcp-security/ToolPermissionsPage'
+import ToolCatalogPage from './pages/mcp-security/ToolCatalogPage'
+import AgentToolsPage from './pages/mcp-security/AgentToolsPage'
 import M5Module from './pages/agent-optimization/M5Module'
 import OptimizationHome from './pages/agent-optimization/OptimizationHome'
 import MyOptimizations from './pages/agent-optimization/MyOptimizations'
@@ -130,6 +136,15 @@ export default function App() {
               <Route path="/admin/settings" element={<ParametresOrchestration />} />
               <Route path="/admin/access" element={<AutorisationsM3 />} />
             </Route>
+
+            {/* Sécurité MCP M2 */}
+            <Route path="/mcp-security" element={<Navigate to="/mcp-security/tools" replace />} />
+            <Route path="/mcp-security/tools" element={<ToolCatalogPage />} />
+            <Route path="/mcp-security/my-agents" element={<UserAgentArea adminPath="/mcp-security/admin/tools"><AgentToolsPage /></UserAgentArea>} />
+            <Route path="/mcp-security/admin/connectors" element={<RequireRole role="ADMIN"><ConnectorGalleryPage /></RequireRole>} />
+            <Route path="/mcp-security/admin/connectors/:id" element={<RequireRole role="ADMIN"><ConnectorSetupPage /></RequireRole>} />
+            <Route path="/mcp-security/admin/servers" element={<RequireRole role="ADMIN"><McpServersPage /></RequireRole>} />
+            <Route path="/mcp-security/admin/tools" element={<RequireRole role="ADMIN"><ToolPermissionsPage /></RequireRole>} />
 
             {/* Benchmark & Safety M4 */}
             <Route path="/benchmark-safety" element={<M4Module />}>
