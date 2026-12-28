@@ -37,12 +37,14 @@ export default function MainLayout() {
   const isMissionRoute = /^\/(missions|studio|executions|history)(\/|$)/.test(location.pathname) || /^\/admin(?:$|\/(missions|executions|settings|access)(?:\/|$))/.test(location.pathname)
   const isMonitoringRoute = location.pathname.startsWith('/monitoring')
   const isBenchmarkRoute = location.pathname.startsWith('/benchmark-safety')
+  const isMcpRoute = location.pathname.startsWith('/mcp-security')
   const isOptimizationRoute = location.pathname.startsWith('/optimizations')
 
   const [agentsExpanded, setAgentsExpanded] = useState(true)
   const [missionsExpanded, setMissionsExpanded] = useState(false)
   const [monitoringExpanded, setMonitoringExpanded] = useState(false)
   const [benchmarkExpanded, setBenchmarkExpanded] = useState(false)
+  const [mcpExpanded, setMcpExpanded] = useState(false)
   const [optimizationExpanded, setOptimizationExpanded] = useState(false)
 
   // Auto-expand active group
@@ -52,7 +54,8 @@ export default function MainLayout() {
     if (isMonitoringRoute) setMonitoringExpanded(true)
     if (isBenchmarkRoute) setBenchmarkExpanded(true)
     if (isOptimizationRoute) setOptimizationExpanded(true)
-  }, [isAgentRoute, isMissionRoute, isMonitoringRoute, isBenchmarkRoute, isOptimizationRoute])
+    if (isMcpRoute) setMcpExpanded(true)
+  }, [isAgentRoute, isMissionRoute, isMonitoringRoute, isBenchmarkRoute, isOptimizationRoute, isMcpRoute])
 
   const missionLinks = isAdmin
     ? [['/admin', 'Vue d’ensemble'], ['/admin/missions', 'Toutes les missions'], ['/admin/executions', 'Supervision des exécutions'], ['/admin/settings', 'Paramètres d’orchestration'], ['/admin/access', 'Autorisations']]
@@ -65,6 +68,10 @@ export default function MainLayout() {
     ['/benchmark-safety/nouveau', 'Nouveau benchmark'],
     ...(isAdmin ? [['/benchmark-safety/administration', 'Administration']] : []),
   ]
+
+  const mcpLinks = isAdmin
+    ? [['/mcp-security/admin/connectors', 'Connecteurs'], ['/mcp-security/admin/servers', 'Serveurs MCP'], ['/mcp-security/admin/tools', 'Permissions des outils'], ['/mcp-security/tools', 'Outils disponibles']]
+    : [['/mcp-security/tools', 'Outils disponibles'], ['/mcp-security/my-agents', 'Outils de mes agents']]
 
   const optimizationLinks = isAdmin
     ? [['/optimizations/admin', 'Vue d’ensemble'], ['/optimizations/admin/studies', 'Toutes les études'], ['/optimizations/admin/services', 'Services']]
@@ -168,13 +175,32 @@ export default function MainLayout() {
               )}
             </div>
 
-            {/* 3. Sécurité MCP (M2) - Disabled */}
-            <div className="m6-nav-item-disabled" title="Module M2 en cours de développement">
-              <div className="m6-nav-item-content">
+            {/* 3. Sécurité MCP (M2) - Expandable */}
+            <div className="m6-nav-group">
+              <button
+                type="button"
+                className={`m6-group-header ${isMcpRoute ? 'group-active' : ''}`}
+                onClick={() => setMcpExpanded(!mcpExpanded)}
+                aria-expanded={mcpExpanded}
+              >
                 <Lock size={18} />
                 <span>Sécurité MCP</span>
-              </div>
-              <span className="m6-pill-badge">Bientôt</span>
+                <ChevronDown
+                  size={14}
+                  className={`m6-chevron ${mcpExpanded ? 'expanded' : ''}`}
+                />
+              </button>
+
+              {mcpExpanded && (
+                <div className="m6-sub-nav">
+                  {mcpLinks.map(([path, label]) => (
+                    <NavLink key={path} to={path} end onClick={() => setMobileOpen(false)}
+                      className={({ isActive }) => isActive ? 'active' : ''}>
+                      <span>{label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* 4. Missions (M3) - Expandable */}

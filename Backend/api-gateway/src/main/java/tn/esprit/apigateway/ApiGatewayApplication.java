@@ -27,7 +27,10 @@ public class ApiGatewayApplication {
                 .route("m1-agent", r -> r.path("/api/agents", "/api/agents/**", "/api/me", "/api/llm/**", "/api/admin/**")
                         .uri("lb://agent-service"))
                 // M2 - Sécurité MCP (outils)
-                .route("m2-mcp-security", r -> r.path("/api/tools", "/api/tools/**")
+                .route("m2-mcp-security", r -> r.path("/api/tools", "/api/tools/**",
+                                "/api/tool-connections", "/api/tool-connections/**",
+                                "/api/connectors", "/api/connectors/**",
+                                "/api/policies", "/api/policies/**")
                         .uri("lb://m2-mcp-security-service"))
                 // M3 - Missions
                 .route("m3-mission", r -> r.path(
@@ -67,6 +70,9 @@ public class ApiGatewayApplication {
                 .route("docs-m1", r -> r.path("/docs/m1")
                         .filters(f -> f.setPath("/v3/api-docs").preserveHostHeader())
                         .uri("lb://agent-service"))
+                .route("docs-m2", r -> r.path("/docs/m2")
+                        .filters(f -> f.setPath("/v3/api-docs").preserveHostHeader())
+                        .uri("lb://m2-mcp-security-service"))
                 .route("docs-m3", r -> r.path("/docs/m3")
                         .filters(f -> f.setPath("/v3/api-docs").preserveHostHeader())
                         .uri("lb://m3-mission-service"))

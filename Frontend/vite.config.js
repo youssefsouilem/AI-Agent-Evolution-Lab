@@ -45,6 +45,12 @@ export default defineConfig({
           (route) => [route, { target: 'http://localhost:8084', changeOrigin: true }],
         ),
       ),
+      // M2 (MCP & Security) : par la Gateway (8089) ; doit rester AVANT '/api'
+      ...Object.fromEntries(
+        ['/api/tools', '/api/tool-connections', '/api/connectors', '/api/policies'].map(
+          (route) => [route, { target: 'http://localhost:8089', changeOrigin: true }],
+        ),
+      ),
       // M5 (Optimisation) : par la Gateway (8089) ; doit rester AVANT '/api'
       '/api/optimizations': {
         target: 'http://localhost:8089',

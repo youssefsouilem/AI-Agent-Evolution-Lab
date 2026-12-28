@@ -57,6 +57,9 @@ class M3RoutesTest {
         for (String[] target : List.of(
                 new String[]{"/api/agents/1", "agent-service"},
                 new String[]{"/api/tools/1", "m2-mcp-security-service"},
+                new String[]{"/api/tool-connections/1/discover", "m2-mcp-security-service"},
+                new String[]{"/api/connectors", "m2-mcp-security-service"},
+                new String[]{"/api/policies/1", "m2-mcp-security-service"},
                 new String[]{"/api/benchmarks/1", "m4-benchmark-service"},
                 new String[]{"/api/optimizations/1", "m5-optimization-service"},
                 new String[]{"/api/anomalies/1", "AnomalyDetection"},
