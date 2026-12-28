@@ -53,7 +53,9 @@ export const platformModules = [
   }
 ];
 export const modulePath = (module, role = 'user') =>
-  module.key === 'missions'
+  module.key === 'logging'
+    ? role === 'admin' ? '/admin/analytics' : '/analytics'
+    : module.key === 'missions'
     ? role === 'admin'
       ? '/admin'
       : '/missions/overview'

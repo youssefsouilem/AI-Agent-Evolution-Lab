@@ -4,28 +4,32 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.aiagentlab.benchmark.support.FakeAgentExecutor;
+import com.aiagentlab.benchmark.support.TestAgentConfig;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** Test de bout en bout avec l'agent simulé (exécution synchrone grâce au profil « test »). */
+/** Test de bout en bout avec un faux agent de test (exécution synchrone grâce au profil « test »). */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(TestAgentConfig.class)
 class M4ApiTest {
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired FakeAgentExecutor fakeAgent;
 
     private long createBenchmark() throws Exception {
         String body = mvc.perform(post("/api/benchmarks").contentType(MediaType.APPLICATION_JSON)
@@ -88,15 +92,14 @@ class M4ApiTest {
     void agentDownGivesErrorThenRetryCreatesNewRun() throws Exception {
         long id = createBenchmark();
         addChallenge(id, "A", "VALIDATION");
-        mvc.perform(put("/api/dev/simulation").contentType(MediaType.APPLICATION_JSON).content("{\"mode\":\"DOWN\"}"))
-                .andExpect(status().isOk());
+        fakeAgent.setMode(FakeAgentExecutor.Mode.DOWN);
         String body = mvc.perform(post("/api/benchmarks/runs").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"benchmarkId\":" + id + ",\"agentVersionId\":8}"))
                 .andReturn().getResponse().getContentAsString();
         long runId = json.readTree(body).get("runId").asLong();
         mvc.perform(get("/api/benchmarks/runs/" + runId)).andExpect(jsonPath("$.status").value("ERROR"))
                 .andExpect(jsonPath("$.errorCode").value("M1_UNAVAILABLE"));
-        mvc.perform(put("/api/dev/simulation").contentType(MediaType.APPLICATION_JSON).content("{\"mode\":\"OK\"}"));
+        fakeAgent.setMode(FakeAgentExecutor.Mode.OK);
         String retry = mvc.perform(post("/api/benchmarks/runs/" + runId + "/retry"))
                 .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
         JsonNode node = json.readTree(retry);

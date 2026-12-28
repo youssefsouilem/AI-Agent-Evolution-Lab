@@ -10,5 +10,12 @@ public record MonitoringCheckResponse(
     Boolean anomalyDetected,
     AnomalySeverity severity,
     String reason,
-    Boolean blocking
-) {}
+    Boolean blocking,
+    String assessmentSource,
+    Integer checkedAgents
+) {
+    public MonitoringCheckResponse(Long id, String source, boolean simulated, Boolean detected,
+        AnomalySeverity severity, String reason, Boolean blocking) {
+        this(id, source, simulated, detected, severity, reason, blocking, null, null);
+    }
+}

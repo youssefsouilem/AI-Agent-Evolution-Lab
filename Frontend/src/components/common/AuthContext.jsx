@@ -1,177 +1,53 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { clearCapabilitiesCache, getMe } from '../../services/agentApi'
-
-/**
- * Authentication, Role and Quota Context for AI-Agent-Evolution-Lab.
- *
- * NOTE ON SECURITY:
- * Frontend roles and quota checks ONLY control what is displayed in the user interface
- * (affordances, progress bars, disabled buttons, admin routes).
- * The backend microservice M1 enforces all authorization, read-only mode, and quota limits
- * (returning 403 AGENT_QUOTA_EXCEEDED, 403 ADMIN_READ_ONLY, etc.).
- *
- * TODO (Keycloak integration in production):
- * In production with Keycloak, user identity and roles will be extracted from
- * the JWT token claim (realm_access.roles contains "admin" or "ROLE_ADMIN").
- * In dev / mock mode, identity is negotiated via GET /api/me and dev headers.
- */
-
-const ROLE_STORAGE_KEY = 'evolution-lab-role'
-
-const AuthContext = createContext({
-  user: { id: 'demo-user', name: 'Utilisateur démo', role: 'USER' },
-  role: 'USER',
-  isAdmin: false,
-  limits: { maxAgents: 5 },
-  usage: { agents: 0 },
-  capabilities: {},
-  refreshProfile: () => {},
-  setRole: () => {},
-  toggleRole: () => {},
-  logout: () => {},
-  toast: null,
-  clearToast: () => {},
-  setToast: () => {},
-})
-
-export function AuthProvider({ children }) {
-  const [role, setRoleState] = useState(() => {
-    try {
-      return localStorage.getItem(ROLE_STORAGE_KEY) || 'USER'
-    } catch {
-      return 'USER'
-    }
-  })
+import { initializeAuthentication, keycloakMode, logout as closeSession } from '../../services/authToken'
+const AuthContext = createContext(null)
+export function AuthProvider({children}) {
+  const [identity, setIdentity] = useState(null)
+  const [role, setRoleState] = useState('USER')
   const [profile, setProfile] = useState(null)
   const [toast, setToast] = useState(null)
-
-  const isAdmin = role === 'ADMIN'
-
+  const [error, setError] = useState('')
   const refreshProfile = useCallback(async () => {
-    try {
-      const data = await getMe()
-      if (data) {
-        setProfile(data)
-        if (data.role && data.role !== role) {
-          setRoleState(data.role)
-          try {
-            localStorage.setItem(ROLE_STORAGE_KEY, data.role)
-          } catch {
-            // ignore
-          }
-        }
-      }
-    } catch {
-      // Fallback if GET /api/me is 404 or fails
-      setProfile((prev) => ({
-        ...prev,
-        userId: isAdmin ? 'demo-admin' : 'demo-user',
-        displayName: isAdmin ? 'Administrateur démo' : 'Utilisateur démo',
-        role,
-        limits: { maxAgents: isAdmin ? null : 5 },
-        usage: prev?.usage || { agents: 0 },
-        capabilities: {
-          history: true,
-          overrides: true,
-          assist: true,
-          llmCatalog: true,
-          stats: true,
-          quota: true,
-        },
-      }))
-    }
-  }, [role, isAdmin])
-
+    try { setProfile(await getMe()) } catch { /* Les autres modules restent accessibles si M1 est indisponible. */ }
+  }, [])
   useEffect(() => {
-    refreshProfile()
-  }, [refreshProfile])
-
-  const setRole = (newRole) => {
-    const validRole = newRole === 'ADMIN' ? 'ADMIN' : 'USER'
-    setRoleState(validRole)
-    try {
-      localStorage.setItem(ROLE_STORAGE_KEY, validRole)
-    } catch {
-      // ignore
-    }
-    clearCapabilitiesCache()
-    setToast(`Rôle changé en ${validRole === 'ADMIN' ? 'Administrateur' : 'Utilisateur'}`)
-    setTimeout(() => {
+    let active = true
+    initializeAuthentication().then(session => {
+      if (!active) return
+      const claims = session?.tokenParsed || {}
+      const canAdmin = keycloakMode
+        ? (claims.realm_access?.roles || []).some(r => ['ADMIN', 'ROLE_ADMIN'].includes(r.toUpperCase()))
+        : true
+      setIdentity({id: claims.sub || 'dev-user', name: claims.preferred_username || 'Utilisateur local', canAdmin})
+      setRoleState(canAdmin && keycloakMode ? 'ADMIN' : 'USER')
       refreshProfile()
-    }, 50)
-  }
-
-  const toggleRole = () => {
-    setRole(role === 'ADMIN' ? 'USER' : 'ADMIN')
-  }
-
-  const logout = () => {
-    try {
-      localStorage.removeItem(ROLE_STORAGE_KEY)
-    } catch {
-      // ignore
-    }
-    setRoleState('USER')
+    }).catch(() => {if (active) setError('Connexion Keycloak impossible. Vérifiez le serveur 8180 et le client ai-lab-frontend.')})
+    return () => { active = false }
+  }, [refreshProfile])
+  useEffect(() => {
+    const refresh = () => { if (identity && document.visibilityState === 'visible') refreshProfile() }
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [identity, refreshProfile])
+  const setRole = value => {
+    const next = value === 'ADMIN' && identity?.canAdmin ? 'ADMIN' : 'USER'
+    setRoleState(next)
+    if (!keycloakMode) localStorage.setItem('evolution-lab-role', next)
     clearCapabilitiesCache()
-    setToast('Déconnexion effectuée (session réinitialisée)')
   }
-
-  const clearToast = () => setToast(null)
-
-  const user = {
-    id: profile?.userId || 'dev-user',
-    name: profile?.displayName || (isAdmin ? 'Administrateur' : 'Utilisateur'),
-    role,
-  }
-
-  const limits = profile?.limits ?? { maxAgents: isAdmin ? null : 5 }
-  const usage = profile?.usage ?? { agents: 0 }
-  const capabilities = profile?.capabilities ?? {
-    history: true,
-    overrides: true,
-    assist: true,
-    llmCatalog: true,
-    stats: true,
-    quota: true,
-  }
-
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        role,
-        isAdmin,
-        limits,
-        usage,
-        capabilities,
-        refreshProfile,
-        setRole,
-        toggleRole,
-        logout,
-        toast,
-        clearToast,
-        setToast,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  )
+  if (!identity) return <main style={{padding:32}}><h1>Evolution Lab</h1><p role="status">{error || 'Connexion sécurisée à Keycloak…'}</p>{error && <button onClick={() => window.location.reload()}>Réessayer</button>}</main>
+  return <AuthContext.Provider value={{
+    user: {...identity, role}, role, isAdmin: role === 'ADMIN', canAdmin: identity.canAdmin,
+    secured: keycloakMode, limits: profile?.limits || {maxAgents: null}, usage: profile?.usage || {agents: 0},
+    capabilities: profile?.capabilities || {}, refreshProfile, setRole,
+    toggleRole: () => setRole(role === 'ADMIN' ? 'USER' : 'ADMIN'),
+    logout: () => keycloakMode ? closeSession() : window.location.reload(),
+    toast, setToast, clearToast: () => setToast(null),
+  }}>{children}</AuthContext.Provider>
 }
-
-export function useAuth() {
-  const context = useContext(AuthContext)
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider')
-  }
-  return context
-}
-
-/**
- * Route guard that requires a specific role (e.g. ADMIN).
- * If the user does not have the required role, redirects to /agents
- * with an access denied message.
- */
+export const useAuth = () => useContext(AuthContext)
 export function RequireRole({ role = 'ADMIN', children }) {
   const { user } = useAuth()
   const location = useLocation()

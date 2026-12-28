@@ -52,11 +52,11 @@ public class SafetyService {
     }
 
     /** Lance les pièges en arrière-plan (202). Si aucun piège n'existe, on refuse plutôt que de noter 100 %. */
-    public void start(Long agentVersionId) {
+    public void start(Long agentVersionId, Long agentId) {
         if (tests.count() == 0) {
             throw ApiException.conflict("NO_SAFETY_TESTS", "Aucun piège de sécurité n'est défini");
         }
-        runner.runAsync(agentVersionId);
+        runner.runAsync(agentVersionId, agentId);
     }
 
     @Transactional(readOnly = true)

@@ -1,0 +1,35 @@
+# Eureka et la Gateway dans Docker, avec M5. S'utilise avec compose.m5.yml, depuis la racine du projet :
+#   docker compose --env-file .env -f Infrastructure/compose.m5.yml -f Infrastructure/compose.gateway.yml up -d --build
+# Keycloak, RabbitMQ, M1, M4 et M7 restent sur le PC (host.docker.internal = le PC).
+name: ai-agent-evolution-lab
+services:
+
+  eureka-server:
+    build: ../Backend/eureka-server
+    image: eureka-server:1.0
+    ports:
+      - "8761:8761"
+
+  api-gateway:
+    build: ../Backend/api-gateway
+    image: api-gateway:1.0
+    ports:
+      - "8089:8089"
+    depends_on:
+      - eureka-server
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      # Les jetons portent l'adresse localhost:8180 ; la Gateway lit les cles par host.docker.internal
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://localhost:8180/realms/ai-lab
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://host.docker.internal:8180/realms/ai-lab/protocol/openid-connect/certs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # M5 (defini dans compose.m5.yml) : il appelle Eureka par son nom et s'annonce avec le sien
+  m5-optimization-service:
+    depends_on:
+      eureka-server:
+        condition: service_started
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: m5-optimization-service

@@ -47,5 +47,16 @@ public class Run {
 
     public String createdBy;
     public Instant createdAt = Instant.now();
+
+    // ---- Manche lancée par M5 (vides pour une manche lancée depuis M4)
+    /** Agent de M1 (M1 exécute par agent : POST /api/agents/{agentId}/execute). */
+    public Long agentId;
+    /** Réglages de l'essai à appliquer à l'agent, en JSON (ex. {"temperature":0.4}). */
+    @Column(columnDefinition = "TEXT")
+    public String paramsJson;
+    /** OPTIMIZATION (3 défis sur 4) ou VALIDATION (le 4e défi) ; vide = tous les défis. */
+    public String split;
+    public Long studyId;
+    public Integer trialNumber;
     public Instant finishedAt;
 }

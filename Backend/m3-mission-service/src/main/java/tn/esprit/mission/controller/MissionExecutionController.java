@@ -5,7 +5,8 @@ import java.net.URI;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.mission.entity.MissionExecution;
-import tn.esprit.mission.entity.MissionStepExecution;
+import tn.esprit.mission.dto.*;
+import tn.esprit.mission.mapper.*;
 import tn.esprit.mission.service.MissionExecutionService;
 
 @RestController
@@ -21,44 +22,44 @@ public class MissionExecutionController {
     }
 
     @PostMapping("/missions/{missionId}/execute")
-    public ResponseEntity<MissionExecution> create(@PathVariable Long missionId) {
+    public ResponseEntity<MissionExecutionResponse> create(@PathVariable Long missionId) {
         MissionExecution execution = service.create(missionId);
         return ResponseEntity.accepted()
             .location(URI.create("/api/executions/" + execution.getId()))
-            .body(execution);
+            .body(MissionExecutionMapper.toResponse(execution));
     }
 
     public record ResumeRequest(@jakarta.validation.constraints.NotNull Boolean approved) {}
 
     @PostMapping("/executions/{executionId}/resume")
-    public ResponseEntity<MissionExecution> resume(@PathVariable Long executionId,
+    public ResponseEntity<MissionExecutionResponse> resume(@PathVariable Long executionId,
         @jakarta.validation.Valid @RequestBody ResumeRequest request) {
-        return ResponseEntity.accepted().body(service.resume(executionId, request.approved()));
+        return ResponseEntity.accepted().body(MissionExecutionMapper.toResponse(service.resume(executionId, request.approved())));
     }
 
     @PostMapping("/executions/{executionId}/evaluate")
-    public MissionExecution evaluate(@PathVariable Long executionId) {
+    public MissionExecutionResponse evaluate(@PathVariable Long executionId) {
         service.get(executionId);
-        return publication.evaluate(executionId);
+        return MissionExecutionMapper.toResponse(publication.evaluate(executionId));
     }
 
     @GetMapping("/executions/{executionId}/attempts")
-    public List<tn.esprit.mission.entity.MissionStepAttempt> attempts(@PathVariable Long executionId) {
-        return service.attempts(executionId);
+    public List<MissionStepAttemptResponse> attempts(@PathVariable Long executionId) {
+        return service.attempts(executionId).stream().map(MissionStepAttemptMapper::toResponse).toList();
     }
 
     @GetMapping("/executions/{executionId}/steps")
-    public List<MissionStepExecution> steps(@PathVariable Long executionId) {
-        return service.steps(executionId);
+    public List<MissionStepExecutionResponse> steps(@PathVariable Long executionId) {
+        return service.steps(executionId).stream().map(MissionStepExecutionMapper::toResponse).toList();
     }
 
     @GetMapping("/missions/{missionId}/executions")
-    public List<MissionExecution> list(@PathVariable Long missionId) {
-        return service.list(missionId);
+    public List<MissionExecutionResponse> list(@PathVariable Long missionId) {
+        return service.list(missionId).stream().map(MissionExecutionMapper::toResponse).toList();
     }
 
     @GetMapping("/executions/{executionId}")
-    public MissionExecution get(@PathVariable Long executionId) {
-        return service.get(executionId);
+    public MissionExecutionResponse get(@PathVariable Long executionId) {
+        return MissionExecutionMapper.toResponse(service.get(executionId));
     }
 }

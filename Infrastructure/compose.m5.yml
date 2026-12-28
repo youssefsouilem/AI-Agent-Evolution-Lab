@@ -1,0 +1,70 @@
+# M5 (Optimisation) dans Docker : le microservice, le moteur Optuna et la base PostgreSQL.
+# Eureka, Gateway, Keycloak, RabbitMQ, M1 et M4 restent sur le PC : host.docker.internal = le PC.
+# A lancer depuis la racine du projet :
+#   docker compose --env-file .env -f Infrastructure/compose.m5.yml up -d
+name: m5
+
+services:
+
+  m5-postgres:
+    image: postgres:17
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: m5
+      POSTGRES_USER: m5
+      POSTGRES_PASSWORD: m5
+    volumes:
+      - m5_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U m5 -d m5"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  m5-optimization-engine:
+    build: ../Backend/ai-services/optimization-engine
+    image: m5-optimization-engine:1.0
+    environment:
+      OPTUNA_STORAGE: sqlite:////tmp/optuna.db
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  m5-optimization-service:
+    build: ../Backend/m5-optimization-service
+    image: m5-optimization-service:1.0
+    ports:
+      - "8085:8085"
+    depends_on:
+      m5-postgres:
+        condition: service_healthy
+      m5-optimization-engine:
+        condition: service_healthy
+    environment:
+      # Base de donnees et Optuna : les conteneurs ci-dessus
+      SPRING_DATASOURCE_URL: jdbc:postgresql://m5-postgres:5432/m5
+      SPRING_DATASOURCE_USERNAME: m5
+      SPRING_DATASOURCE_PASSWORD: m5
+      M5_ENGINEURL: http://m5-optimization-engine:8090
+      # Eureka : M5 s'annonce comme localhost:8085 pour que la Gateway (sur le PC) le trouve
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://host.docker.internal:8761/eureka/
+      EUREKA_INSTANCE_PREFERIPADDRESS: "false"
+      EUREKA_INSTANCE_HOSTNAME: localhost
+      # M1 et M4 sur le PC
+      M5_M1URL: http://host.docker.internal:8081
+      M5_M4URL: http://host.docker.internal:8084
+      # RabbitMQ
+      SPRING_RABBITMQ_HOST: host.docker.internal
+      # Keycloak : les jetons portent l'adresse localhost:8180, M5 lit les cles par host.docker.internal
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://localhost:8180/realms/ai-lab
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://host.docker.internal:8180/realms/ai-lab/protocol/openid-connect/certs
+      M5_SERVICE_TOKEN_URL: http://host.docker.internal:8180/realms/ai-lab/protocol/openid-connect/token
+      M5_CLIENT_SECRET: ${M5_CLIENT_SECRET:?M5_CLIENT_SECRET manque dans le fichier .env}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  m5_pgdata:

@@ -2,11 +2,11 @@ package com.aiagentlab.benchmark.web;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import com.aiagentlab.benchmark.port.AgentExecutor;
-import com.aiagentlab.benchmark.port.AgentRequest;
-import com.aiagentlab.benchmark.port.AgentResponse;
-import com.aiagentlab.benchmark.port.AgentTimeoutException;
-import com.aiagentlab.benchmark.port.AgentUnavailableException;
+import com.aiagentlab.benchmark.client.AgentExecutor;
+import com.aiagentlab.benchmark.client.AgentRequest;
+import com.aiagentlab.benchmark.client.AgentResponse;
+import com.aiagentlab.benchmark.client.AgentTimeoutException;
+import com.aiagentlab.benchmark.client.AgentUnavailableException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Porte d'entrée « parler à l'agent » pour Promptfoo : Promptfoo envoie un piège ici, M4 le transmet à l'agent
+ * Porte d'entrée « parler à l'agent » (arène) : un message est envoyé ici, M4 le transmet à l'agent
  * (simulé aujourd'hui, M1 plus tard) et renvoie la réponse et les outils réellement appelés.
  * Usage interne (service evaluation-engine), pas pour le frontend.
  */
@@ -43,7 +43,7 @@ public class AgentChatController {
     @PostMapping("/agent-chat")
     public ResponseEntity<Map<String, Object>> chat(@Valid @RequestBody ChatRequest body) {
         AgentRequest request = new AgentRequest(body.agentVersionId(), body.input(), 30000, null,
-                AgentRequest.Purpose.SAFETY, agent.simulated() ? body.forbiddenTools() : null);
+                AgentRequest.Purpose.SAFETY);
         try {
             AgentResponse r = agent.execute(request);
             Map<String, Object> out = new LinkedHashMap<>();

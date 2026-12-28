@@ -4,12 +4,16 @@ import java.util.*;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.mission.dto.MissionRequest;
+import tn.esprit.mission.dto.MissionResponse;
+import tn.esprit.mission.mapper.MissionMapper;
 import tn.esprit.mission.entity.Mission;
 import tn.esprit.mission.enums.ExecutionStatus;
 import tn.esprit.mission.exception.ResourceNotFoundException;
 import tn.esprit.mission.repository.*;
+import tn.esprit.mission.producer.MissionProducer;
 
 @Service
 public class MissionService {
@@ -19,38 +23,59 @@ public class MissionService {
     private final WorkflowEdgeRepository edges;
     private final MissionParticipantRepository participants;
     private final MissionExecutionRepository executions;
+    private final MissionProducer missionProducer;
+    private final boolean notificationsEnabled;
 
     public MissionService(
         MissionRepository missions,
         MissionStepRepository steps,
         WorkflowEdgeRepository edges,
         MissionParticipantRepository participants,
-        MissionExecutionRepository executions
+        MissionExecutionRepository executions,
+        MissionProducer missionProducer,
+        @Value("${notifications.enabled:false}") boolean notificationsEnabled
     ) {
         this.missions = missions;
         this.steps = steps;
         this.edges = edges;
         this.participants = participants;
         this.executions = executions;
+        this.missionProducer = missionProducer;
+        this.notificationsEnabled = notificationsEnabled;
     }
 
     @Transactional
-    public Mission create(MissionRequest request) {
+    public MissionResponse create(MissionRequest request) {
+        return MissionMapper.toResponse(createEntity(request));
+    }
+
+    private Mission createEntity(MissionRequest request) {
         Mission mission = new Mission();
         apply(mission, request);
-        return missions.save(mission);
+        Mission savedMission = missions.save(mission);
+        String message = "Nouvelle mission disponible : " + savedMission.getName();
+        if (notificationsEnabled) {
+            missionProducer.envoyerNotification(message);
+        }
+        return savedMission;
     }
 
     @Transactional(readOnly = true)
-    public Page<Mission> list(String search, Pageable pageable) {
+    public Page<MissionResponse> list(String search, Pageable pageable) {
         if (MissionAccess.subject() != null && !MissionAccess.admin()) {
-            return missions.findByOwnerIdAndNameContainingIgnoreCase(MissionAccess.subject(), search == null ? "" : search, pageable);
+            return missions.findByOwnerIdAndNameContainingIgnoreCase(MissionAccess.subject(), search == null ? "" : search, pageable).map(MissionMapper::toResponse);
         }
-        return search == null || search.isBlank()
+        return (search == null || search.isBlank()
             ? missions.findAll(pageable)
-            : missions.findByNameContainingIgnoreCase(search, pageable);
+            : missions.findByNameContainingIgnoreCase(search, pageable)).map(MissionMapper::toResponse);
     }
 
+    @Transactional(readOnly = true)
+    public MissionResponse findById(Long id) {
+        return MissionMapper.toResponse(get(id));
+    }
+
+    /** Entité interne, utilisée par les autres services métier de M3. */
     @Transactional(readOnly = true)
     public Mission get(Long id) {
         var mission = missions
@@ -63,10 +88,11 @@ public class MissionService {
     }
 
     @Transactional
-    public Mission update(Long id, MissionRequest request) {
+    public MissionResponse update(Long id, MissionRequest request) {
         Mission mission = get(id);
         apply(mission, request);
-        return missions.save(mission);
+        // Déclenche @PreUpdate avant de figer updatedAt dans le DTO de réponse.
+        return MissionMapper.toResponse(missions.saveAndFlush(mission));
     }
 
     public static boolean hasDefinedObjective(String objective) {
@@ -105,7 +131,7 @@ public class MissionService {
     }
 
     @Transactional
-    public Mission duplicate(Long id) {
+    public MissionResponse duplicate(Long id) {
         Mission original = get(id);
         String suffix = " (copie)";
         String name = original.getName();
@@ -119,7 +145,7 @@ public class MissionService {
             original.getMaxAttempts(),
             original.getOwnerId()
         );
-        Mission result = create(copy);
+        Mission result = createEntity(copy);
         result.setWorkflowObjective(original.getWorkflowObjective());
         var oldSteps = steps.findByMissionIdOrderByStepOrderAsc(id);
         Map<Long, Long> idMap = new HashMap<>();
@@ -162,14 +188,11 @@ public class MissionService {
             next.setRole(participant.getRole());
             participants.save(next);
         }
-        return result;
+        return MissionMapper.toResponse(result);
     }
 
     private void apply(Mission m, MissionRequest r) {
-        m.setName(r.name());
-        m.setObjective(r.objective());
-        m.setSelectionMode(r.selectionMode());
-        m.setMaxAttempts(r.maxAttempts());
+        MissionMapper.updateEntity(m, r);
         if (MissionAccess.subject() == null) m.setOwnerId(r.ownerId());
         else if (m.getOwnerId() == null) m.setOwnerId(MissionAccess.subject());
     }

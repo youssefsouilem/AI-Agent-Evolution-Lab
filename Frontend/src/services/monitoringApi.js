@@ -1,9 +1,16 @@
 import axios from 'axios'
+import { getAccessToken } from './authToken.js'
 
 const client = axios.create({
   baseURL: import.meta.env.DEV ? '' : (import.meta.env.VITE_MONITORING_API_URL || 'http://localhost:8086'),
   headers: { 'Content-Type': 'application/json' },
   timeout: 30000,
+})
+
+client.interceptors.request.use(async (config) => {
+  const token = await getAccessToken()
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
 })
 
 // Picks the most readable sentence from an error body: Spring's default body starts with a timestamp,
@@ -28,16 +35,16 @@ const FALLBACK = {
 }
 
 client.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    const status = error.response?.status
-    const data = error.response?.data
-    const fields = data && typeof data === 'object' ? data : {}
-    let message
-    if (!error.response) message = error.code === 'ECONNABORTED' ? 'Le service met trop de temps à répondre.' : 'Service indisponible : vérifiez que le backend est démarré.'
-    else message = readableMessage(data) || FALLBACK[status] || error.response.statusText || 'Une erreur est survenue.'
-    return Promise.reject({ status, message, fields })
-  },
+    (response) => response,
+    (error) => {
+      const status = error.response?.status
+      const data = error.response?.data
+      const fields = data && typeof data === 'object' ? data : {}
+      let message
+      if (!error.response) message = error.code === 'ECONNABORTED' ? 'Le service met trop de temps à répondre.' : 'Service indisponible : vérifiez que le backend est démarré.'
+      else message = readableMessage(data) || FALLBACK[status] || error.response.statusText || 'Une erreur est survenue.'
+      return Promise.reject({ status, message, fields })
+    },
 )
 
 const request = (method, url, data, config) => client({ method, url, data, ...config }).then((res) => res.data)

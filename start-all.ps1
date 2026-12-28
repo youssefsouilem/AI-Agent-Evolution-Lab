@@ -312,8 +312,9 @@ if (-not (Skipped 'm1')) {
         -Vars ($MavenPathEnv + @{ TOOLS_SERVICE_URL = 'http://localhost:8082' })
 }
 if (-not (Skipped 'm2')) {
-    Start-ServiceWindow -Name 'm2-mcp-security-service' -Port 8082 -Dir (Join-Path $Backend 'MCPAndSecurite') `
-        -Run '.\gradlew.bat bootRun --console=plain' -Vars $mysqlEnv
+    $d = Join-Path $Backend 'm2-mcp-security-service'
+    Start-ServiceWindow -Name 'm2-mcp-security-service' -Port 8082 -Dir $d -Run (Get-MavenRun $d) `
+        -Vars ($MavenPathEnv + $mysqlEnv)
 }
 if (-not (Skipped 'm3')) {
     $d = Join-Path $Backend 'm3-mission-service'

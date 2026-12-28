@@ -21,6 +21,7 @@ export function M4ApiProvider({ children }) {
   const [m1Down, setM1DownState] = useState(false)
   const [online, setOnline] = useState(true)
   const warned = useRef(false)
+  const [, setAgentsTick] = useState(0)
 
   api.setIdentity('maram', isAdmin) // envoyé à chaque requête (en-têtes X-User / X-Role)
 
@@ -39,9 +40,24 @@ export function M4ApiProvider({ children }) {
     setRankings(Object.fromEntries(entries))
   }, [])
 
+  // Vrais agents et vraies versions de M1 (lus par M4 avec Feign) : ils remplacent les versions de démonstration
+  const loadAgentVersions = useCallback(async () => {
+    const agents = await api.apiListM1Agents()
+    const lists = await Promise.all(agents.map(async (a) => (await safe(api.apiListAgentVersions(a.id), [])).map((v) => ({
+      id: v.id, agentId: a.id, agent: a.name, version: `v${v.versionNumber}`, rate: 0, speed: 0, eco: 50, latencyMs: 0, tokens: 0, weak: null,
+    }))))
+    const real = lists.flat()
+    if (real.length) {
+      AGENT_VERSIONS.splice(0, AGENT_VERSIONS.length, ...real)
+      setAgentsTick((n) => n + 1)
+      await safe(loadSafety(), null)
+    }
+  }, [loadSafety])
+  useEffect(() => { safe(loadAgentVersions(), null) }, [loadAgentVersions])
+
   // Chargement initial
   useEffect(() => {
-    Promise.all([loadBenchmarks(), loadRuns(), loadRequests(), loadSafety(), safe(api.apiGetSimulation(), 'OK').then((m) => setM1DownState(m === 'DOWN'))])
+    Promise.all([loadBenchmarks(), loadRuns(), loadRequests(), loadSafety(), api.apiListM1Agents().then(() => setM1DownState(false)).catch(() => setM1DownState(true))])
       .then(() => setOnline(true))
       .catch(() => {
         setOnline(false)
@@ -62,7 +78,8 @@ export function M4ApiProvider({ children }) {
   /* ---------- Manches ---------- */
   const launchRun = async (benchmarkId, versionId) => {
     try {
-      const { runId } = await api.apiStartRun(benchmarkId, versionId)
+      const agentId = AGENT_VERSIONS.find((a) => a.id === versionId)?.agentId
+      const { runId } = await api.apiStartRun(benchmarkId, versionId, agentId)
       toast(`202 Accepted : manche #${runId} prise en charge par M4.`)
       await loadRuns()
     } catch (e) { fail(e) }
@@ -127,20 +144,15 @@ export function M4ApiProvider({ children }) {
   const runSafety = async (versionId) => {
     try {
       const since = Date.now() - 2000
-      await api.apiRunSafety(versionId)
+      await api.apiRunSafety(versionId, AGENT_VERSIONS.find((a) => a.id === versionId)?.agentId)
       toast('Tests de sécurité lancés…')
-      for (let i = 0; i < 90; i += 1) { // le backend (et Promptfoo) travaillent en arrière-plan : on revient chercher le rapport
+      for (let i = 0; i < 180; i += 1) { // le backend (et Promptfoo) travaillent en arrière-plan : on revient chercher le rapport
         await new Promise((res) => setTimeout(res, 1000))
         const rep = await api.apiSafetyReport(versionId, since)
         if (rep && rep.fresh) { setSafety((s) => ({ ...s, [versionId]: rep })); toast('Tests de sécurité terminés.'); return }
       }
       toast('Les tests de sécurité prennent plus de temps que prévu : rechargez la page dans un instant.')
     } catch (e) { fail(e) }
-  }
-
-  /* ---------- Panne simulée de l'agent (profil de développement) ---------- */
-  const setM1Down = async (down) => {
-    try { await api.apiSetSimulation(down ? 'DOWN' : 'OK'); setM1DownState(down) } catch (e) { fail(e) }
   }
 
   // Classement : une ligne par version testée, au format attendu par l'onglet Résultats
@@ -152,7 +164,7 @@ export function M4ApiProvider({ children }) {
   })
 
   const value = {
-    benchmarks, runs, requests, m1Down, setM1Down, attempt: null, safety, ranking, online,
+    benchmarks, runs, requests, m1Down, attempt: null, safety, ranking, online,
     pendingCount: requests.filter((r) => r.status === 'PENDING').length,
     launchRun, retryRun, deleteRun, scoreOf, addBenchmark, updateBenchmark, addChallenge, toggleSplit, deleteBenchmark, requestAction, decide, runSafety,
   }

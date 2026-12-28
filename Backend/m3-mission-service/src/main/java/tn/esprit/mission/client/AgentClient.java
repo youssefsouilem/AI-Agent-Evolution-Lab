@@ -7,8 +7,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import tn.esprit.mission.dto.AgentDTO;
 import tn.esprit.mission.dto.AgentVersionResponse;
 
-@FeignClient(name = "m1-agent-service", contextId = "m1Catalog",
-    url = "${m1.base-url:http://localhost:8081}", configuration = AgentClientConfiguration.class)
+@FeignClient(name = "${m1.service-id:agent-service}", contextId = "m1Catalog",
+    url = "${m1.base-url:}", configuration = AgentClientConfiguration.class)
 public interface AgentClient {
     @GetMapping("/api/agents")
     List<AgentDTO> findAll();

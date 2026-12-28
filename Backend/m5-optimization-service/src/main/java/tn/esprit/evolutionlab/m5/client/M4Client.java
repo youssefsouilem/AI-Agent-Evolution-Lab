@@ -19,7 +19,8 @@ public interface M4Client {
         }
     }
 
-    record TestResult(String runId, double score, double safetyScore, double avgTokens, double avgLatencyMs) {}
+    /** safetyScore peut être vide (null) : M4 n'a pas pu faire les tests de sécurité. */
+    record TestResult(String runId, double score, Double safetyScore, double avgTokens, double avgLatencyMs) {}
 
     List<BenchmarkRef> benchmarks();
     BenchmarkRef benchmark(long id);   // 404 si inconnu

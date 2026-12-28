@@ -143,6 +143,14 @@ export default function ExecutionDiagnostic({ execution, onDiagnostic }) {
             <dt>Motif</dt>
             <dd>{diagnostic.reason || "Aucun motif fourni"}</dd>
           </div>
+          {diagnostic.assessmentSource && <div>
+            <dt>Méthode de contrôle</dt>
+            <dd>{diagnostic.assessmentSource === 'ISOLATION_FOREST' ? 'Isolation Forest (IA)'
+              : diagnostic.assessmentSource === 'MIXED' ? 'Règles et Isolation Forest (IA)' : 'Règles déterministes'}</dd>
+          </div>}
+          {diagnostic.checkedAgents != null && <div>
+            <dt>Étapes d’agents contrôlées</dt><dd>{diagnostic.checkedAgents}</dd>
+          </div>}
           <div>
             <dt>Blocage{diagnostic.simulated ? " simulé" : ""}</dt>
             <dd>{diagnostic.blocking ? "Oui" : "Non"}</dd>

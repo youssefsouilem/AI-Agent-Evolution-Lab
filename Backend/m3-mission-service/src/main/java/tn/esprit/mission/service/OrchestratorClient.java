@@ -33,6 +33,13 @@ public class OrchestratorClient {
         factory.setReadTimeout(timeoutMs);
         var configured = builder.clone().baseUrl(baseUrl).requestFactory(factory);
         if (!token.isBlank()) configured.defaultHeader("Authorization", "Bearer " + token);
+        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (authentication instanceof org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken jwt
+                && jwt.isAuthenticated()) {
+            if (token.isBlank()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Configurez ORCHESTRATOR_TOKEN avant de transmettre une identité au moteur Python.");
+            configured.defaultHeader("X-M1-Authorization", "Bearer " + jwt.getToken().getTokenValue());
+        }
         return configured.build();
     }
     public JsonNode design(Map<String,Object> request) {

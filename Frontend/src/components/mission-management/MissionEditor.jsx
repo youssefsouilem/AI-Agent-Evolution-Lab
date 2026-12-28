@@ -6,10 +6,7 @@ import {
   workflowDocument
 } from '../../utils/workflowApi';
 import WorkflowCodeEditor from './WorkflowCodeEditor';
-import {
-  missionTemplates,
-  createTemplateWorkflow
-} from '../../data/missionTemplates';
+
 import { useEffect, useRef, useState } from 'react';
 
 import { useNavigate, useParams } from 'react-router-dom';
@@ -21,6 +18,8 @@ import {
   FileUp,
   Play,
   Redo2,
+  PanelRightClose,
+  PanelRightOpen,
   Save,
   Undo2,
   Workflow,
@@ -96,7 +95,19 @@ export default function MissionEditor({ mode }) {
   const [saving, setSaving] = useState(false);
   const saveLock = useRef(false);
   const [view, setView] = useState('canvas');
-  const [automaticView, setAutomaticView] = useState('canvas');
+  const chatInput = useRef(null);
+  const [canvasCollapsed, setCanvasCollapsed] = useState(false);
+  const [revealedCount, setRevealedCount] = useState(null);
+  const revealing = revealedCount !== null;
+  useEffect(() => {
+    if (revealedCount === null) return;
+    if (revealedCount >= nodes.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setRevealedCount(null);
+      return;
+    }
+    const timer = setTimeout(() => setRevealedCount(count => count === null ? null : count + 1), 450);
+    return () => clearTimeout(timer);
+  }, [revealedCount, nodes.length]);
   const savedGraph = useRef(
     JSON.stringify(workflowDocument(graph.nodes, graph.edges))
   );
@@ -113,7 +124,6 @@ export default function MissionEditor({ mode }) {
 
   const [pending, setPending] = useState(null);
 
-  const [started, setStarted] = useState(Boolean(mission?.nodes?.length));
 
   const [issues, setIssues] = useState([]);
 
@@ -152,8 +162,7 @@ export default function MissionEditor({ mode }) {
       : JSON.stringify(
           workflowDocument(mission.nodes || [], mission.edges || [])
         );
-    setStarted(Boolean(mission.nodes?.length || mission.chatHistory?.length));
-    setAutomaticView(mission.nodes?.length ? 'canvas' : 'chat');
+    setRevealedCount(null);
 
     setMessages(mission.chatHistory || []);
     setChatMissionId(String(mission.id));
@@ -446,7 +455,6 @@ export default function MissionEditor({ mode }) {
 
       setDraft('');
 
-      setStarted(true);
 
       setMessages((previous) => [
         ...previous,
@@ -457,6 +465,7 @@ export default function MissionEditor({ mode }) {
       ]);
 
       if (mode !== 'manual') {
+        setCanvasCollapsed(false);
         generationLock.current = true;
         setGenerating(true);
         try {
@@ -556,47 +565,6 @@ export default function MissionEditor({ mode }) {
     }
   };
 
-  const chooseTemplate = (template) => {
-    try {
-      setStarted(true);
-      setDraft((previous) =>
-        previous.trim()
-          ? previous
-          : `Créer une mission : ${template.name.toLowerCase()}.`
-      );
-      setPending({
-        kind: 'generate',
-        label: `Utiliser le modèle « ${template.name} » avec les agents de démonstration`,
-        payload: createTemplateWorkflow(template.id, mockAgents)
-      });
-    } catch (error) {
-      setErrorMessage(error.message);
-    }
-  };
-
-  const templateChoices = (
-    <div className="m3-chat-templates">
-      <span>Partir d’un modèle de mission</span>
-      <div>
-        {missionTemplates.map((template) => (
-          <button
-            type="button"
-            key={template.id}
-            disabled={!!pending}
-            onClick={() => chooseTemplate(template)}
-          >
-            <strong>{template.name}</strong>
-            <small>{template.description}</small>
-          </button>
-        ))}
-      </div>
-      <small>
-        Agents de démonstration · Confirmez la proposition, puis personnalisez
-        le canvas.
-      </small>
-    </div>
-  );
-
   // Appliquer une proposition simulee
 
   const applyLocalPending = () => {
@@ -665,13 +633,16 @@ export default function MissionEditor({ mode }) {
       const response = await applyAutomaticWorkflow(id, change.payload.proposalId);
       const confirmed = fromWorkflowResponse(response, { chatHistory: messages });
       await updateMission(id, { ...confirmed, description: change.payload.plan.missionObjective || mission.description, workflowNeedsSave: false });
+      setRevealedCount(0);
       replace({ nodes: confirmed.nodes, edges: confirmed.edges });
       savedGraph.current = JSON.stringify(workflowDocument(confirmed.nodes, confirmed.edges));
-      setSelectedId(null); setSaved(true); refreshCatalogue(); refreshProfile();
+      setSelectedId(null); setSaved(true); refreshCatalogue();
+      await refreshProfile();
       setIssues([]);
-      setAutomaticView('canvas');
       const roles = change.payload.plan.steps.map(step => step.name).join(' → ');
-      setMessages(previous => [...previous, { role: 'assistant', text: `Votre workflow est prêt : ${roles}. Les agents nécessaires sont configurés dans M1 et le workflow est enregistré. Vous pouvez lancer Run.` }]);
+      const createdCount = change.payload.plan.newAgents.length;
+      const reusedCount = change.payload.plan.steps.filter(step => !step.agentKey).length;
+      setMessages(previous => [...previous, { role: 'assistant', text: `Votre workflow est prêt : ${roles}. ${createdCount} nouvel${createdCount > 1 ? 's' : ''} agent${createdCount > 1 ? 's' : ''} créé${createdCount > 1 ? 's' : ''} dans M1${reusedCount ? ` et ${reusedCount} étape(s) utilisant des agents existants` : ''}. Le quota est actualisé et le workflow est enregistré. Vous pouvez lancer Run.` }]);
       setPending(null);
     } finally { applyLock.current = false; setApplying(false); }
   };
@@ -785,6 +756,8 @@ export default function MissionEditor({ mode }) {
 
   // Editeur visuel
 
+  const visibleNodes = revealing ? nodes.slice(0, revealedCount) : nodes;
+  const visibleIds = new Set(visibleNodes.map(node => node.id));
   const editor = (
     <div
       className={`studio-layout m3-editor-layout ${
@@ -796,8 +769,8 @@ export default function MissionEditor({ mode }) {
       )}
 
       <WorkflowCanvas
-        nodes={nodes}
-        edges={edges}
+        nodes={visibleNodes}
+        edges={revealing ? edges.filter(edge => visibleIds.has(edge.source) && visibleIds.has(edge.target)) : edges}
         setNodes={setNodes}
         setEdges={setEdges}
         onSelectNode={selectNode}
@@ -932,7 +905,7 @@ export default function MissionEditor({ mode }) {
                 : 'Enregistrer'}
           </button>
 
-          <button className="btn btn-primary" onClick={run} disabled={saving}>
+          <button className="btn btn-primary" onClick={run} disabled={saving || generating || applying || revealing}>
             <Play size={16} />
             Run
           </button>
@@ -941,17 +914,17 @@ export default function MissionEditor({ mode }) {
 
       <div className="studio-tabs">
         {mode === 'automatic' && <button
-          className={tab === 'canvas' && automaticView === 'chat' ? 'tab-active' : ''}
-          onClick={() => { setTab('canvas'); setView('canvas'); setAutomaticView('chat'); }}
+          className={tab === 'canvas' ? 'tab-active' : ''}
+          onClick={() => { setTab('canvas'); setView('canvas'); chatInput.current?.focus(); }}
         >Studio Chat</button>}
         <button
-          className={tab === 'canvas' && (mode !== 'automatic' || automaticView === 'canvas') ? 'tab-active' : ''}
-          onClick={() => { setTab('canvas'); setAutomaticView('canvas'); }}
+          className={tab === 'canvas' ? 'tab-active' : ''}
+          onClick={() => { setTab('canvas'); }}
         >
           Canvas
         </button>
 
-        <button onClick={run}>Run</button>
+        <button onClick={run} disabled={generating || applying || revealing}>Run</button>
 
         <button
           className={tab === 'versions' ? 'tab-active' : ''}
@@ -984,7 +957,7 @@ export default function MissionEditor({ mode }) {
           {mission.workflowNotice}
         </p>
       )}
-      {tab === 'canvas' && (mode !== 'automatic' || automaticView === 'canvas') && (
+      {tab === 'canvas' && (
         <div className="studio-tabs" aria-label="Vue du workflow">
           {['canvas', 'code', 'split'].map((option) => (
             <button
@@ -1061,61 +1034,21 @@ export default function MissionEditor({ mode }) {
               setSaved(false);
               setSelectedId(null);
               setIssues([]);
-              setStarted(true);
             }}
           />
         </div>
       ) : mode === 'manual' ? (
         editor
-      ) : !started ? (
-        <div className="m3-chat-intro">
-          <div className="m3-chat-intro-inner">
-            <span className="m3-chat-spark">
-              <Sparkles size={26} />
-            </span>
-
-            <h1>Que souhaitez-vous accomplir aujourd'hui ?</h1>
-
-            <p>
-              Décrivez votre objectif. L’AI Router configuré proposera un
-              workflow adapté à votre canvas. Il choisira les rôles nécessaires,
-              créera et configurera les agents manquants dans M1, puis enregistrera le workflow.
-            </p>
-
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-
-                request(draft);
-              }}
-            >
-              <textarea
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                placeholder="Décrivez votre mission..."
-                rows={5}
-              />
-
-              <button
-                className="btn btn-primary"
-                disabled={!draft.trim() || generating}
-                type="submit"
-              >
-                Générer une proposition
-              </button>
-            </form>
-
-            <small>
-              Génération IA disponible lorsque M1 et l’AI Router sont configurés
-            </small>
-            {templateChoices}
-          </div>
-        </div>
       ) : (
-        <div className="m3-automatic-split m3-automatic-single">
-          <section className="m3-studio-chat" hidden={automaticView !== 'chat'}>
+        <div className={`m3-automatic-split m3-automatic-live ${canvasCollapsed ? 'm3-chat-expanded' : ''}`}>
+          <section className="m3-studio-chat" aria-label="Discussion de création de mission">
             <div className="m3-studio-chat-header">
-              <strong>Studio Chat</strong>
+              <div className="m3-chat-heading-row">
+                <strong>Studio Chat</strong>
+                <button type="button" className="icon-button" title={canvasCollapsed ? 'Afficher le workflow' : 'Replier le workflow'} aria-label={canvasCollapsed ? 'Afficher le workflow' : 'Replier le workflow'} aria-controls="automatic-workflow-canvas" aria-expanded={!canvasCollapsed} onClick={() => setCanvasCollapsed(value => !value)}>
+                  {canvasCollapsed ? <PanelRightOpen size={18} /> : <PanelRightClose size={18} />}
+                </button>
+              </div>
 
               <small>IA · création et configuration automatiques des agents</small>
               <label>Nombre d’agents{' '}
@@ -1127,6 +1060,7 @@ export default function MissionEditor({ mode }) {
             </div>
 
             <div className="m3-studio-chat-messages">
+              {!messages.length && <div className="m3-chat-bubble assistant"><p>Que souhaitez-vous accomplir ? Décrivez votre objectif : je proposerai les étapes et configurerai les agents nécessaires.</p></div>}
               {messages.map((message, index) => (
                 <div key={index} className={`m3-chat-bubble ${message.role}`}>
                   <small>
@@ -1137,7 +1071,7 @@ export default function MissionEditor({ mode }) {
                 </div>
               ))}
 
-              {generating && <p role="status">{applying ? 'Création des agents et enregistrement du workflow…' : 'Analyse de votre demande et choix des agents…'}</p>}
+              {(generating || revealing) && <p role="status" aria-live="polite">{revealing ? `Affichage du workflow enregistré : ${revealedCount} / ${nodes.length} étapes` : applying ? 'Création des agents et enregistrement du workflow…' : 'Analyse de votre demande et choix des agents…'}</p>}
 
             </div>
 
@@ -1195,6 +1129,7 @@ export default function MissionEditor({ mode }) {
               }}
             >
               <textarea
+                ref={chatInput}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 placeholder="Ex. Ajoute un agent vérificateur..."
@@ -1203,16 +1138,18 @@ export default function MissionEditor({ mode }) {
 
               <button
                 className="btn btn-primary"
-                disabled={!draft.trim() || !!pending || generating}
+                disabled={!draft.trim() || !!pending || generating || applying || revealing}
                 type="submit"
               >
                 Envoyer
               </button>
             </form>
-            {templateChoices}
           </section>
 
-          {automaticView === 'canvas' && editor}
+          <div id="automatic-workflow-canvas" hidden={canvasCollapsed} className={`m3-live-canvas ${revealing ? 'm3-live-revealing' : ''}`} aria-busy={generating || applying || revealing}>
+            {(generating || applying) && !revealing && <div className="m3-live-progress" role="status">{applying ? 'Configuration des agents dans M1…' : 'L’IA prépare les étapes de votre mission…'}</div>}
+            {editor}
+          </div>
         </div>
       )}
 

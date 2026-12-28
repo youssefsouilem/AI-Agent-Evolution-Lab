@@ -34,7 +34,8 @@ public class MonitoringService {
         M6DiagnosticResponse diagnostic = enabled ? client.detect(metrics) : simulatedDiagnostic();
         return new MonitoringCheckResponse(
             metrics.executionId(), enabled ? "M6" : "SIMULATION", !enabled,
-            diagnostic.anomalyDetected(), diagnostic.severity(), diagnostic.reason(), diagnostic.blocking()
+            diagnostic.anomalyDetected(), diagnostic.severity(), diagnostic.reason(), diagnostic.blocking(),
+            diagnostic.assessmentSource(), diagnostic.checkedAgents()
         );
     }
 

@@ -4,7 +4,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.mission.dto.*;
-import tn.esprit.mission.entity.MissionStep;
+
 import tn.esprit.mission.service.WorkflowService;
 
 @RestController
@@ -18,7 +18,7 @@ public class MissionWorkflowController {
     }
 
     @GetMapping("/steps")
-    public List<MissionStep> steps(@PathVariable Long missionId) {
+    public List<MissionStepResponse> steps(@PathVariable Long missionId) {
         return service.get(missionId).steps();
     }
 

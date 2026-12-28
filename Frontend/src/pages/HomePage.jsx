@@ -12,6 +12,7 @@ import {
 import '../components/agent-management/agent-management.css'
 
 const MODULES = [
+  {id: 'analytics', title: 'Journalisation & analyse', code: 'M7', description: 'Historique transversal, graphe de connaissances et analyses KAG à partir des données réelles.', icon: Activity, to: '/analytics', status: 'available', statusLabel: 'Disponible'},
   {
     id: 'agents',
     title: 'Agents',
@@ -28,8 +29,9 @@ const MODULES = [
     code: 'M2',
     description: 'Protocoles de sécurité et intégration des outils tiers via le Model Context Protocol.',
     icon: Lock,
-    status: 'coming_soon',
-    statusLabel: 'Bientôt',
+    to: '/mcp-security/tools',
+    status: 'available',
+    statusLabel: 'Disponible',
   },
   {
     id: 'missions',
@@ -47,8 +49,9 @@ const MODULES = [
     code: 'M4',
     description: 'Évaluez les performances, la conformité et la sécurité de vos agents IA.',
     icon: LineChart,
-    status: 'coming_soon',
-    statusLabel: 'Bientôt',
+    to: '/benchmark-safety/accueil',
+    status: 'available',
+    statusLabel: 'Disponible',
   },
   {
     id: 'optimization',
@@ -56,8 +59,9 @@ const MODULES = [
     code: 'M5',
     description: 'Optimisation bayésienne des prompts et hyperparamètres via Optuna.',
     icon: Sparkles,
-    status: 'coming_soon',
-    statusLabel: 'Bientôt',
+    to: '/optimizations',
+    status: 'available',
+    statusLabel: 'Disponible',
   },
   {
     id: 'monitoring',
@@ -139,7 +143,7 @@ export default function HomePage() {
           )
 
           return isAvailable ? (
-            <Link key={mod.id} to={mod.id === 'missions' && isAdmin ? '/admin' : mod.to} style={{ textDecoration: 'none', color: 'inherit' }}>
+            <Link key={mod.id} to={mod.id === 'analytics' && isAdmin ? '/admin/analytics' : mod.id === 'missions' && isAdmin ? '/admin' : mod.to} style={{ textDecoration: 'none', color: 'inherit' }}>
               {CardContent}
             </Link>
           ) : (
