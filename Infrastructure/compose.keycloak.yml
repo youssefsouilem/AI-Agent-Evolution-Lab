@@ -1,0 +1,27 @@
+# Keycloak dans Docker (atelier docker-compose, etape 3). S'utilise avec compose.m5.yml et compose.gateway.yml,
+# depuis la racine du projet :
+#   docker compose --env-file .env -f Infrastructure/compose.m5.yml -f Infrastructure/compose.gateway.yml -f Infrastructure/compose.keycloak.yml up -d
+# Meme adresse qu'avant (http://localhost:8180) : M5, la Gateway et le site ne changent pas.
+# Console d'administration : http://localhost:8180 (admin / admin-change-me)
+services:
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: start-dev --http-port=8180 --import-realm
+    ports:
+      - "8180:8180"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin-change-me
+    volumes:
+      # Le volume garde les comptes et les reglages, meme si le conteneur est recree
+      - keycloak_data:/opt/keycloak/data
+      # Realm importe au premier demarrage seulement. Par defaut : le fichier du projet, sans secrets.
+      # Pour importer un export prive (Google, e-mail) : mettre son chemin dans KEYCLOAK_REALM_FILE, dans .env
+      - type: bind
+        source: ${KEYCLOAK_REALM_FILE:-./keycloak/realm-ai-lab.json}
+        target: /opt/keycloak/data/import/realm-ai-lab.json
+        read_only: true
+
+volumes:
+  keycloak_data:
