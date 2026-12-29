@@ -96,7 +96,7 @@ ESPRIT, 2026-2027. Seven microservices, one React website, one shared infrastruc
 
 ## Getting started (Windows, PowerShell)
 
-**Needed:** Docker Desktop, Java 17, Maven, Node.js 20.19 or newer, Python 3.12, Git.
+**Needed:** Git and Docker Desktop (Docker Compose 2.20 or newer). M6 is not in Docker yet, so it also needs Java 17.
 
 Run every command from the project root.
 
@@ -113,52 +113,44 @@ Copy-Item .env.example .env
 This file holds your keys. It is ignored by Git: never commit it.
 
 ```properties
-MYSQL_USER=root
-MYSQL_PASSWORD=root
 GEMINI_API_KEY=your-key
 GROQ_API_KEY=your-key
 M5_CLIENT_SECRET=m5-secret-change-me
-# M4 sends its events to RabbitMQ
-RABBITMQ_ENABLED=true
-# The services in Docker can reach those running on the PC
-EUREKA_INSTANCE_PREFERIPADDRESS=true
 ```
 
-### 3. Start RabbitMQ and MySQL
+### 3. Start everything
 
 ```powershell
-docker compose --env-file .env -p ai-lab-infra -f Infrastructure/compose.infra.yml up -d rabbitmq mysql
+docker compose up -d --build
 ```
 
-If MySQL is already installed on port 3306, remove `mysql` from this command and put your own password in `.env`.
-
-### 4. Start the services that run in Docker
-
-Keycloak, Config Server, Eureka, Gateway, M2, M5 and M7. The first build takes several minutes.
+This starts the website, Keycloak, the Gateway, Eureka, Config Server, RabbitMQ, M1 to M5, M7, their databases and their Python engines. The first build takes several minutes. Then open http://localhost:5173.
 
 ```powershell
-$c = @("compose","--env-file",".env","-f","Infrastructure\compose.m5.yml","-f","Infrastructure\compose.gateway.yml","-f","Infrastructure\compose.keycloak.yml","-f","Infrastructure\compose.config.yml","-f","Infrastructure\compose.m2.yml","-f","Infrastructure\compose.m7.yml")
-docker @c up -d --build
+docker compose ps
+docker compose logs -f m5-optimization-service
 ```
 
-### 5. Start M1, M3, M4, M6 and the website
+The list of files is in [docker-compose.yml](docker-compose.yml). Each service keeps its own file in `Infrastructure/`.
+
+### 4. Start M6
 
 ```powershell
-.\start-all.ps1 -SkipInfra -RealAgents -Skip config,eureka,gateway,m2,m5,m5-engine,m7
+.\start-all.ps1 -SkipInfra -Skip config,eureka,gateway,frontend,m1,m2,m3,m3-engine,m4,m5,m5-engine,m7
 ```
 
-Each service opens its own window, and its log is in `logs\`. Wait about one minute, then open http://localhost:5173.
+M6 opens its own window, and its log is in `logs\`. Without M6, missions run but their result stays in `PENDING_MONITORING`.
 
 The M6 Python engine is optional: without it, M6 uses its rules only. See its [README](Backend/ai-services/m6-anomaly-engine/README.md).
 
-### 6. Stop
+### 5. Stop
 
 ```powershell
-.\stop-all.ps1 -WithInfra
-docker @c stop
+.\stop-all.ps1
+docker compose stop
 ```
 
-In a new terminal, run the `$c = ...` line of step 4 again first. The data stays in the Docker volumes.
+The data stays in the Docker volumes. Do not use `docker compose down -v`: it deletes them.
 
 ## Test accounts
 
@@ -228,8 +220,9 @@ AI-Agent-Evolution-Lab/
 ├── Infrastructure/     Docker Compose files, Keycloak realm
 ├── Documentation/      diagrams, Config Server guide, Keycloak realm, presentation
 ├── .github/workflows/  automatic tests of M5
+├── docker-compose.yml  starts the whole project
 ├── .env.example        list of the variables, without secrets
-├── start-all.ps1       start the services on the PC
+├── start-all.ps1       start services on the PC, without Docker
 └── stop-all.ps1        stop them
 ```
 

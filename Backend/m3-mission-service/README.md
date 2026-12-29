@@ -104,26 +104,18 @@ L'import `optional:configserver:` autorise le démarrage avec les propriétés l
 
 Référence : [Spring Cloud Config Client](https://docs.spring.io/spring-cloud-config/reference/client.html).
 
-## Docker : démarrage local de M3
+## Docker : démarrage de M3
 
-Les Dockerfile Java, Python et frontend existent. `Infrastructure/docker-compose.yml` réunit MySQL, LangGraph, M3 et React ; RabbitMQ est un profil optionnel `events`. La base MySQL du conteneur est séparée de la base personnelle locale.
-
-1. Installer et démarrer Docker Desktop si nécessaire.
-2. Dans le dossier `Infrastructure`, utiliser le `.env` local existant. S'il n'existe pas, copier `.env.example` vers `.env` puis renseigner les mots de passe, le token interne et le chemin `FRONTEND_CONTEXT` vers le frontend. Ne pas écraser un `.env` déjà configuré.
-3. Vérifier et démarrer :
+Depuis la racine du projet, avec le fichier `.env` rempli :
 
 ```powershell
-docker compose config --quiet
-docker compose up --build -d
+docker compose up -d --build m3
+docker compose logs -f m3 m3-orchestrator
 ```
 
-Interface : `http://localhost:5173`. API : `http://localhost:8083`. Santé : `http://localhost:8083/actuator/health`. Le frontend Docker passe par le proxy Nginx `/backend/` vers M3. La base conteneurisée est accessible sur le port local 3307, sans remplacer le port MySQL local 3306.
+Cette commande lance M3, sa base MySQL (port local 3307), le moteur LangGraph et les services communs. API : `http://localhost:8083`. Santé : `http://localhost:8083/actuator/health`. Réglages : `Infrastructure/compose.m3.yml`.
 
-Pour observer les services : `docker compose ps`, puis `docker compose logs -f m3 orchestrator`. Pour les arrêter sans supprimer les données : `docker compose down` (sans `-v`). La suppression des volumes effacerait les données conteneurisées et les checkpoints.
-
-Eureka et Config Client restent désactivés par défaut dans Compose. Les activer dans `.env` lorsque les serveurs communs sont prêts. Les appels réels M1/M6, le login M2 et les bindings M7 doivent être testés avec leurs responsables.
-
-Vérification du présent changement : validation statique du YAML, des variables requises locales et de l'existence des Dockerfile/chemins de construction. Docker n'étant pas installé dans l'environnement utilisé, aucune construction ni exécution des conteneurs n'est certifiée par cette validation statique.
+Pour arrêter sans supprimer les données : `docker compose stop` (jamais `down -v`).
 
 ## Moteur IA regroupe dans M3
 

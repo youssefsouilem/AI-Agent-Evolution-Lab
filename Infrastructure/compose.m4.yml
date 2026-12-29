@@ -1,43 +1,9 @@
-# M4 (Benchmark & Safety) et M7 (Analyse & Audit) dans Docker, avec tout ce qu'il leur faut (atelier docker-compose).
-# A lancer depuis la racine du projet :
-#   docker compose -f Infrastructure/compose.m4.yml up -d --build
-# Avec les cles du fichier .env (jamais sur Git) : ajouter --env-file .env juste apres "docker compose".
-# Keycloak reste sur le PC (port 8180) : host.docker.internal = le PC vu depuis un conteneur.
-# Entre conteneurs, on utilise le NOM du service (m4-mysql, rabbitmq, m7-mongodb...), jamais localhost.
-name: ai-lab-m4
-
+# M4 (Benchmark & Safety) seulement : sa base MySQL, son juge DeepEval et le service.
+# Les services communs (Eureka, Config Server, Gateway, Keycloak, RabbitMQ, M7) sont dans leurs propres fichiers.
+# Tout lancer, depuis la racine du projet : docker compose up -d --build
+# M4 et ses dependances seulement        : docker compose up -d --build m4-benchmark-service
+# Entre conteneurs, on utilise le NOM du service (m4-mysql, rabbitmq...), jamais localhost.
 services:
-
-  eureka-server:
-    build: ../Backend/eureka-server
-    image: eureka-server:1.0
-    ports:
-      - "8761:8761"
-    healthcheck:
-      # Le port repond = le serveur est pret
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8761"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
-
-  config-server:
-    build: ../Backend/config-server
-    image: config-server:1.0
-    ports:
-      - "8888:8888"
-    depends_on:
-      eureka-server:
-        condition: service_healthy
-    environment:
-      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
-      CONFIG_REPO_LOCATION: file:/config/
-    volumes:
-      - ../Backend/config-server/src/main/resources/config:/config:ro
-    healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8888"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
 
   # Base de M4 seulement. M2 a m2-mysql (3311) et M3 a m3-mysql (3307) : nom, port et volume differents pour chacun.
   m4-mysql:
@@ -56,31 +22,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 40
-
-  # Base de M7. Port 27018 sur le PC.
-  m7-mongodb:
-    image: mongo:7
-    ports:
-      - "27018:27017"
-    volumes:
-      - m7_mongo:/data/db
-    healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 5s
-      timeout: 10s
-      retries: 30
-
-  # Page de gestion : http://localhost:15673 (guest / guest)
-  rabbitmq:
-    image: rabbitmq:4-management
-    ports:
-      - "5673:5672"
-      - "15673:15672"
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 10s
-      retries: 20
 
   # DeepEval (Python) : note les reponses des agents pour M4. Pas de port ouvert : seul M4 l'appelle.
   m4-evaluation-engine:
@@ -139,58 +80,5 @@ services:
       timeout: 5s
       retries: 40
 
-  m7-analytics-service:
-    build: ../Backend/m7-analytics-service
-    image: m7-analytics-service:1.0
-    ports:
-      - "8087:8087"
-    depends_on:
-      m7-mongodb:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      eureka-server:
-        condition: service_healthy
-    environment:
-      MONGODB_URI: mongodb://m7-mongodb:27017
-      MONGODB_DATABASE: m7_event_logging
-      RABBITMQ_ENABLED: "true"
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_QUEUES: benchmarkQueue
-      EUREKA_ENABLED: "true"
-      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
-      SERVICE_HOST: m7-analytics-service
-      # Assistant KAG (facultatif) : valeurs lues dans l'environnement ou un .env hors Git. Jamais de cle dans ce fichier.
-      LLM_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
-      LLM_API_KEY: ${GEMINI_API_KEY:-}
-      LLM_MODEL: ${M7_LLM_MODEL:-gemini-3.1-flash-lite}
-      AUTH_MODE: keycloak
-      KEYCLOAK_ISSUER: http://localhost:8180/realms/ai-lab
-      KEYCLOAK_JWKS_URL: http://host.docker.internal:8180/realms/ai-lab/protocol/openid-connect/certs
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8087/health', timeout=3)"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
-
-  api-gateway:
-    build: ../Backend/api-gateway
-    image: api-gateway:1.0
-    ports:
-      - "8089:8089"
-    depends_on:
-      eureka-server:
-        condition: service_healthy
-    environment:
-      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://localhost:8180/realms/ai-lab
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://host.docker.internal:8180/realms/ai-lab/protocol/openid-connect/certs
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-
 volumes:
   m4_mysql_data:
-  m7_mongo:
-    name: m7_mongo
