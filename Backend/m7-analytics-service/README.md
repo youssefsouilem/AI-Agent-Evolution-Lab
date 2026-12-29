@@ -32,7 +32,20 @@ Le frontend React M7 est intégré au frontend commun (`Frontend/`, page `/analy
 Il ne s'agit pas du framework OpenSPG KAG : c'est une implémentation de génération augmentée par graphe adaptée au schéma M7, sans entraînement.
 La validité des citations ne garantit pas que toutes les interprétations du LLM soient exactes ; une relecture reste nécessaire.
 
-## Installation et démarrage
+## Lancer avec Docker (conseillé)
+
+Depuis la racine du projet, avec le fichier `.env` de l'équipe :
+
+```powershell
+docker compose --env-file .env -f Infrastructure/compose.m5.yml -f Infrastructure/compose.gateway.yml -f Infrastructure/compose.keycloak.yml -f Infrastructure/compose.config.yml -f Infrastructure/compose.m2.yml -f Infrastructure/compose.m7.yml up -d --build
+```
+
+- M7 : http://localhost:8087/health, et par la Gateway http://localhost:8089/m7/api/history (jeton demandé).
+- MongoDB : `mongodb://localhost:27018` (port 27018 pour ne pas gêner un MongoDB déjà installé sur le PC).
+- RabbitMQ doit tourner sur le PC. M7 écoute M1 (`agent.events`), M2 (`m2.events`), M4 (`benchmarkQueue`) et M5 (`m5.events`).
+- « Poser une question » utilise `GEMINI_API_KEY` du fichier `.env`.
+
+## Installation et démarrage sans Docker
 
 1. Créer un environnement Python et installer les dépendances :
 
