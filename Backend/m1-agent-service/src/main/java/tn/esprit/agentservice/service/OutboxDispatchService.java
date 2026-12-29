@@ -3,6 +3,9 @@ package tn.esprit.agentservice.service;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageDeliveryMode;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.slf4j.Logger;
@@ -13,6 +16,7 @@ import tn.esprit.agentservice.entity.OutboxEvent;
 import tn.esprit.agentservice.entity.OutboxStatus;
 import tn.esprit.agentservice.repository.OutboxEventRepository;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutionException;
@@ -48,7 +52,12 @@ public class OutboxDispatchService {
         OutboxEvent event = ready.get(0);
         try {
             CorrelationData correlation = new CorrelationData(event.getId().toString());
-            rabbitTemplate.convertAndSend(exchange, event.getRoutingKey(), event.getPayload(), correlation);
+            MessageProperties properties = new MessageProperties();
+            properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+            properties.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
+            properties.setMessageId(event.getId().toString());
+            Message message = new Message(event.getPayload().getBytes(StandardCharsets.UTF_8), properties);
+            rabbitTemplate.send(exchange, event.getRoutingKey(), message, correlation);
             CorrelationData.Confirm confirm = correlation.getFuture().get(confirmTimeoutMs, TimeUnit.MILLISECONDS);
             if (!confirm.isAck()) {
                 failAttempt(event, "Le broker a refusé la confirmation.");
@@ -69,10 +78,14 @@ public class OutboxDispatchService {
             failAttempt(event, "Délai de confirmation du broker dépassé.");
             logger.warn("Outbox event {} confirmation timed out; its retry state is {}.",
                     event.getId(), event.getStatus());
-        } catch (ExecutionException | AmqpException exception) {
+        } catch (AmqpException exception) {
             failAttempt(event, "Échec de livraison au broker.");
-            logger.warn("Outbox event {} delivery failed; its retry state is {}.",
-                    event.getId(), event.getStatus());
+            logger.error("RabbitMQ delivery failed for agent event id={} type={}; retry status={}.",
+                    event.getId(), event.getEventType(), event.getStatus(), exception);
+        } catch (ExecutionException exception) {
+            failAttempt(event, "Échec de livraison au broker.");
+            logger.error("RabbitMQ confirmation failed for agent event id={} type={}; retry status={}.",
+                    event.getId(), event.getEventType(), event.getStatus(), exception);
         }
         return true;
     }

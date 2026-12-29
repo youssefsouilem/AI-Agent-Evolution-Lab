@@ -1,6 +1,8 @@
 package tn.esprit.agentservice.service;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.data.domain.PageRequest;
@@ -17,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -30,7 +33,7 @@ class OutboxDispatchServiceTest {
             CorrelationData correlation = invocation.getArgument(3);
             correlation.getFuture().complete(new CorrelationData.Confirm(true, null));
             return null;
-        }).when(rabbit).convertAndSend(eq("events"), eq("agent.created"), eq("{}"), any(CorrelationData.class));
+        }).when(rabbit).send(eq("events"), eq("agent.created"), any(Message.class), any(CorrelationData.class));
 
         assertTrue(new OutboxDispatchService(repository, rabbit, "events", 10, 100)
                 .dispatchOne());
@@ -49,7 +52,7 @@ class OutboxDispatchServiceTest {
             CorrelationData correlation = invocation.getArgument(3);
             correlation.getFuture().complete(new CorrelationData.Confirm(false, "not exposed"));
             return null;
-        }).when(rabbit).convertAndSend(eq("events"), eq("agent.created"), eq("{}"), any(CorrelationData.class));
+        }).when(rabbit).send(eq("events"), eq("agent.created"), any(Message.class), any(CorrelationData.class));
 
         new OutboxDispatchService(repository, rabbit, "events", 2, 100).dispatchOne();
         assertEquals(OutboxStatus.FAILED, event.getStatus());
@@ -67,6 +70,19 @@ class OutboxDispatchServiceTest {
         assertEquals(OutboxStatus.PENDING, event.getStatus());
         assertEquals(1, event.getAttempts());
         assertTrue(event.getNextAttemptAt().isAfter(LocalDateTime.now()));
+    }
+
+    @Test
+    void brokerFailureIsLoggedAndRetriedWithoutPropagating() {
+        OutboxEvent event = pending();
+        OutboxEventRepository repository = readyRepository(event);
+        RabbitTemplate rabbit = mock(RabbitTemplate.class);
+        doThrow(new AmqpException("broker unavailable"))
+                .when(rabbit).send(eq("events"), eq("agent.created"), any(Message.class), any(CorrelationData.class));
+
+        assertTrue(new OutboxDispatchService(repository, rabbit, "events", 10, 100).dispatchOne());
+        assertEquals(OutboxStatus.PENDING, event.getStatus());
+        assertEquals(1, event.getAttempts());
     }
 
     private OutboxEventRepository readyRepository(OutboxEvent event) {

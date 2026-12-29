@@ -12,7 +12,66 @@ $env:M1_DEMO_SEED = "true"
 .\mvnw.cmd spring-boot:run
 ```
 
-Production uses a stateless Keycloak JWT resource server. Configure `KEYCLOAK_ISSUER_URI` to the realm issuer and set provider keys in the host/container environment before starting the service. Keys are read from the environment for provider calls; never add a key to source files, application YAML, HTTP examples, logs, or container images.
+### Run M1 with Docker
+
+From the repository root, copy `.env.example` to `.env` if you want to customize local settings. Start M1 with the shared infrastructure and the existing Eureka/Gateway Compose files:
+
+```powershell
+Copy-Item .env.example .env
+docker compose --env-file .env -p ai-agent-evolution-lab `
+  -f Infrastructure/compose.infra.yml `
+  -f Infrastructure/compose.m5.yml `
+  -f Infrastructure/compose.gateway.yml `
+  -f Infrastructure/compose.m1.yml config --quiet
+docker compose --env-file .env -p ai-agent-evolution-lab `
+  -f Infrastructure/compose.infra.yml `
+  -f Infrastructure/compose.m5.yml `
+  -f Infrastructure/compose.gateway.yml `
+  -f Infrastructure/compose.m1.yml up --build -d
+docker compose --env-file .env -p ai-agent-evolution-lab `
+  -f Infrastructure/compose.infra.yml `
+  -f Infrastructure/compose.m5.yml `
+  -f Infrastructure/compose.gateway.yml `
+  -f Infrastructure/compose.m1.yml ps
+```
+
+This stack reuses the existing Eureka server and API Gateway; `compose.m1.yml` defines only M1. M1 is at `http://localhost:8081`, Keycloak at `http://localhost:8180`, Eureka at `http://localhost:8761`, the Gateway at `http://localhost:8089`, and RabbitMQ Management at `http://localhost:15672` (`guest` / `guest` by default). M1 uses the Keycloak-backed `prod` profile by default. To run the local RabbitMQ event smoke test below with simulated identity, start only M1 with the `dev` profile:
+
+```powershell
+$env:M1_SPRING_PROFILES_ACTIVE = "dev"
+docker compose --env-file .env -p ai-agent-evolution-lab `
+  -f Infrastructure/compose.infra.yml `
+  -f Infrastructure/compose.m5.yml `
+  -f Infrastructure/compose.gateway.yml `
+  -f Infrastructure/compose.m1.yml up --build -d m1-agent-service
+Remove-Item Env:M1_SPRING_PROFILES_ACTIVE
+```
+
+Dev identity simulation is not Keycloak authentication.
+
+```powershell
+$agent = Invoke-RestMethod http://localhost:8081/api/agents -Method Post `
+  -ContentType 'application/json' `
+  -Body '{"name":"Docker RabbitMQ test","description":"M1 event test"}'
+$agent.id
+
+$auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('guest:guest'))
+$headers = @{ Authorization = "Basic $auth" }
+Invoke-RestMethod http://localhost:15672/api/queues/%2F/m1.agent-events.audit `
+  -Headers $headers
+$messages = Invoke-RestMethod http://localhost:15672/api/queues/%2F/m1.agent-events.audit/get `
+  -Method Post -Headers $headers -ContentType 'application/json' `
+  -Body '{"count":5,"ackmode":"ack_requeue_true","encoding":"auto","truncate":50000}'
+$messages | Select-Object routing_key, payload
+```
+
+In RabbitMQ Management, inspect the `agent.events` exchange and the `m1.agent-events.audit` queue. The audit queue retains the event until a consumer acknowledges it. M1 uses embedded file-backed H2, not a database server; the `m1-data` named volume persists its database. The shared `rabbitmq_data` volume persists RabbitMQ data.
+
+To verify that a broker outage does not fail agent creation, stop only RabbitMQ using the same Compose file list with `stop rabbitmq`, create another agent using the same POST command, and confirm the request returns normally. M1 logs a RabbitMQ delivery error and retains the outbox event for retry. Restart RabbitMQ with the same file list and `start rabbitmq`; the dispatcher will retry it.
+
+Troubleshooting: use the same Compose file list with `logs m1-agent-service rabbitmq keycloak eureka-server`; wait for M1, RabbitMQ, Keycloak, and Eureka to be healthy or running in `ps`; check that the required host ports are available. To stop the stack without deleting data, use the same file list with `down`. Avoid `down -v` unless you intend to delete the M1 database, RabbitMQ data, and Keycloak realm state.
+
+Production uses a stateless Keycloak JWT resource server and is the default profile. The `dev` profile is opt-in and uses simulated identity headers; it is not Keycloak authentication. Configure `KEYCLOAK_ISSUER_URI` to the realm issuer and set provider keys in the host/container environment before starting the service. Keys are read from the environment for provider calls; never add a key to source files, application properties, HTTP examples, logs, or container images.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -22,18 +81,21 @@ Production uses a stateless Keycloak JWT resource server. Configure `KEYCLOAK_IS
 | `OPENROUTER_API_KEY` | unset | OpenRouter OpenAI-compatible endpoint |
 | `KEYCLOAK_ISSUER_URI` | `http://localhost:8180/realms/ai-lab` | JWT issuer |
 | `RABBITMQ_HOST` | `localhost` | RabbitMQ host |
+| `RABBITMQ_PORT` | `5672` | RabbitMQ port |
+| `RABBITMQ_USERNAME` | `guest` | RabbitMQ username |
+| `RABBITMQ_PASSWORD` | `guest` | RabbitMQ password |
 | `TOOLS_SERVICE_URL` | `http://localhost:8082` | M2 tool service |
-| `EUREKA_ENABLED` | `false` | Enable Eureka registration |
+| `EUREKA_ENABLED` | `true` | Enable Eureka registration |
 | `M1_DEMO_SEED` | `false` | Seed three dev demo agents |
-| `M1_CORS_ALLOWED_ORIGINS` | empty outside dev; Vite origin in dev | Comma-separated browser origins allowed to call `/api/**` |
+| `M1_CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174` | Comma-separated browser origins allowed to call `/api/**` |
 
 Other useful settings include `m1.outbox.poll-interval-ms` (2000), `m1.outbox.max-attempts` (10), `m1.outbox.confirm-timeout-ms` (5000), `m1.events.legacy-aliases` (temporary `true`), `m1.executions.stale-after-minutes` (5), `m1.quota.user-max-agents` (5), `m1.llm.strict-model-check` (`true`), `m1.llm.check-max-per-hour` (20), and `m1.assist.max-per-hour` (10). `timeoutSeconds` is limited to 5–120 seconds. CORS is configured for `/api/**`; it exposes `X-Total-Count`.
 
 ### Provider keys in IntelliJ
 
-Set keys only in the IntelliJ run configuration's **Environment variables** field: open **Run → Edit Configurations…**, select the M1 Spring Boot configuration, and enter only the provider keys you use (for example `GROQ_API_KEY=<your key>;GEMINI_API_KEY=<your key>`). Keep real values in your local IDE configuration or secret manager, not in this project, `.env` files, YAML, `requests.http`, or logs. Do not share or commit the run configuration. Remove a key to make that provider show as unavailable.
+Set keys only in the IntelliJ run configuration's **Environment variables** field: open **Run → Edit Configurations…**, select the M1 Spring Boot configuration, and enter only the provider keys you use (for example `GROQ_API_KEY=<your key>;GEMINI_API_KEY=<your key>`). Keep real values in your local IDE configuration or secret manager, not in this project, `.env` files, properties files, `requests.http`, or logs. Do not share or commit the run configuration. Remove a key to make that provider show as unavailable.
 
-The non-secret `m1.llm.providers` catalogue is configured in `application.yml`: each provider defines its id, label, enabled flag, key-variable name, OpenAI-compatible base URL, tool support, and model list. `GET /api/llm/models` returns provider ids, availability and public model metadata only. A version stores both provider and model; provide both when creating a version if model ids collide. Omitted providers are inferred only when exactly one available provider offers that model. Supported catalogue ids are `openai`, `gemini`, `groq`, and `openrouter`; Gemini defaults to `gemini-3.6-flash`. Saved Gemini 2.0 Flash versions are routed to Gemini 3.6 Flash when the replacement is configured. This configuration and fake-server tests do not establish that a real provider account, key, model entitlement, or live endpoint works.
+The non-secret `m1.llm.providers` catalogue is configured in `application.properties`: each provider defines its id, label, enabled flag, key-variable name, OpenAI-compatible base URL, tool support, and model list. `GET /api/llm/models` returns provider ids, availability and public model metadata only. A version stores both provider and model; provide both when creating a version if model ids collide. Omitted providers are inferred only when exactly one available provider offers that model. Supported catalogue ids are `openai`, `gemini`, `groq`, and `openrouter`; Gemini defaults to `gemini-3.6-flash`. Saved Gemini 2.0 Flash versions are routed to Gemini 3.6 Flash when the replacement is configured. This configuration and fake-server tests do not establish that a real provider account, key, model entitlement, or live endpoint works.
 
 ## Keycloak token
 
@@ -110,6 +172,8 @@ The agent-assist endpoint accepts optional `provider` and `model` fields alongsi
 
 Agent changes, versions, and finalized executions insert an outbox row in the same transaction. The scheduled dispatcher publishes oldest-ready events with correlated publisher confirms and mandatory returns; failures retry with exponential backoff and stable event IDs (at-least-once delivery). Dispatch holds a pessimistic row lock through confirmation, so concurrent instances cannot publish the same row simultaneously. Consumers must deduplicate on `eventId`.
 
+The durable `agent.events` topic exchange routes to the durable `m1.agent-events.audit` queue using `agent.#`. Messages are JSON and persistent. Local runs default to RabbitMQ at `localhost:5672` with guest credentials; set `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, and `RABBITMQ_PASSWORD` to override. Standard Spring environment properties such as `SPRING_RABBITMQ_HOST=rabbitmq` take precedence in Docker. M1 does not consume the audit queue.
+
 The `events` health contributor reports pending/failed counts; `DOWN` means failed events exist. Admins can inspect/retry failures at `/api/admin/outbox`. Payloads never contain user input, output, context, or credentials. Canonical keys are `eventType`, `producer`, and `occurredAt`. Legacy aliases `event`, `source`, and `timestamp` are temporary and controlled by `m1.events.legacy-aliases`; coordinate their removal with M7.
 
 ## Tests and OpenAPI export
@@ -136,4 +200,4 @@ Review the generated JSON, run the path check above, then keep the exported file
 
 ## Add a provider
 
-`OpenAiCompatibleLlmGateway` routes requests for the configured OpenAI-compatible providers, while `ProviderRouter` selects the gateway from the version's provider id. Add provider metadata and models under `m1.llm.providers` in `application.yml`; keep only the environment-variable name there, never the key. Confirm the provider's endpoint compatibility and tool support before enabling it. The local fake-server tests verify request routing and secret handling, not live provider availability or account entitlements.
+`OpenAiCompatibleLlmGateway` routes requests for the configured OpenAI-compatible providers, while `ProviderRouter` selects the gateway from the version's provider id. Add provider metadata and models under `m1.llm.providers` in `application.properties`; keep only the environment-variable name there, never the key. Confirm the provider's endpoint compatibility and tool support before enabling it. The local fake-server tests verify request routing and secret handling, not live provider availability or account entitlements.

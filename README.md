@@ -80,6 +80,8 @@ and supervise AI agents.
 | MySQL | 3306 | Databases of M2, M3, M4 |
 | PostgreSQL | 5432 | Database of M5 |
 | MongoDB | 27017 | Event store of M7 |
+
+For containerized M1 setup, use the M1-specific `Infrastructure/compose.m1.yml` together with the shared infrastructure and existing Eureka/Gateway Compose files. See `Backend/m1-agent-service/README.md` for the exact command and authentication details.
  
 
 

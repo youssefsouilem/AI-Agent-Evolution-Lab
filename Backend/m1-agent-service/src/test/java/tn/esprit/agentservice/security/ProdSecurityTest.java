@@ -9,7 +9,6 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import tn.esprit.agentservice.config.SecurityConfig;
 import tn.esprit.agentservice.entity.Agent;
@@ -41,9 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -56,7 +53,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @AutoConfigureMockMvc
 @ActiveProfiles("prod")
-@TestPropertySource(properties = "m1.cors.allowed-origins=http://localhost:3000")
 class ProdSecurityTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private AgentRepository agentRepository;
@@ -64,6 +60,16 @@ class ProdSecurityTest {
     @Autowired private AgentExecutionRepository executions;
     @Autowired private AgentVersionRepository versions;
     @Autowired private SecurityConfig securityConfig;
+
+    private static RequestPostProcessor userJwt(String subject) {
+        return jwt().jwt(token -> token.subject(subject))
+                .authorities(new SimpleGrantedAuthority("ROLE_USER"));
+    }
+
+    private static RequestPostProcessor adminJwt(String subject) {
+        return jwt().jwt(token -> token.subject(subject))
+                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    }
 
     @Test
     void protectedRouteRejectsMissingToken() throws Exception {
@@ -107,14 +113,41 @@ class ProdSecurityTest {
     }
 
     @Test
+    void tokenWithoutUserOrAdminRoleIsForbiddenFromApi() throws Exception {
+        mockMvc.perform(get("/api/agents").with(jwt()))
+                .andExpect(status().isForbidden())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.errorCode").value("ACCESS_DENIED"));
+    }
+
+    @Test
+    void userCannotCallAdminApiOrRefreshActuator() throws Exception {
+        var user = jwt().jwt(token -> token.subject("alice"))
+                .authorities(new SimpleGrantedAuthority("ROLE_USER"));
+        mockMvc.perform(get("/api/admin/users").with(user))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/actuator/refresh").with(user))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminCanCallAdminApiAndRefreshActuator() throws Exception {
+        var admin = adminJwt("root");
+        mockMvc.perform(get("/api/admin/users").with(admin))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/actuator/refresh").with(admin))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+    }
+
+    @Test
     void configuredCrossOriginExposesTheExecutionCountHeader() throws Exception {
         mockMvc.perform(options("/api/executions")
-                        .header("Origin", "http://localhost:3000")
+                        .header("Origin", "http://localhost:5173")
                         .header("Access-Control-Request-Method", "GET")
                         .header("Access-Control-Request-Headers", "authorization"))
                 .andExpect(status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
-                        .header().string("Access-Control-Allow-Origin", "http://localhost:3000"))
+                        .header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
                         .header().string("Access-Control-Expose-Headers", "X-Total-Count"));
     }
@@ -126,8 +159,7 @@ class ProdSecurityTest {
                 .ownerId("bob")
                 .status(AgentStatus.DRAFT)
                 .build());
-        var admin = jwt().jwt(token -> token.subject("root"))
-                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+        var admin = adminJwt("root");
 
         mockMvc.perform(get("/api/agents/{id}", privateAgent.getId()).with(admin))
                 .andExpect(status().isOk());
@@ -161,12 +193,10 @@ class ProdSecurityTest {
         executions.saveAndFlush(execution);
 
         RequestPostProcessor identity = switch (caller) {
-            case OWNER_USER -> jwt().jwt(token -> token.subject("matrix-owner"));
-            case OTHER_USER -> jwt().jwt(token -> token.subject("other-user"));
-            case OWNER_ADMIN -> jwt().jwt(token -> token.subject("matrix-owner"))
-                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
-            case OTHER_ADMIN -> jwt().jwt(token -> token.subject("root"))
-                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+            case OWNER_USER -> userJwt("matrix-owner");
+            case OTHER_USER -> userJwt("other-user");
+            case OWNER_ADMIN -> adminJwt("matrix-owner");
+            case OTHER_ADMIN -> adminJwt("root");
             case NO_TOKEN -> null;
         };
         MockHttpServletRequestBuilder request = route.request(agent.getId(), version.getId(), execution.getId());
@@ -255,10 +285,10 @@ class ProdSecurityTest {
                 .build());
 
         mockMvc.perform(get("/api/agents/{id}", privateAgent.getId())
-                        .with(jwt().jwt(token -> token.subject("alice"))))
+                        .with(userJwt("alice")))
                 .andExpect(status().isNotFound());
         mockMvc.perform(delete("/api/agents/{id}", privateAgent.getId())
-                        .with(jwt().jwt(token -> token.subject("alice"))))
+                        .with(userJwt("alice")))
                 .andExpect(status().isNotFound());
     }
 
@@ -269,7 +299,7 @@ class ProdSecurityTest {
                 .ownerId("bob")
                 .status(AgentStatus.DRAFT)
                 .build());
-        var caller = jwt().jwt(token -> token.subject("alice"));
+        var caller = userJwt("alice");
 
         mockMvc.perform(put("/api/agents/{id}", privateAgent.getId()).with(caller)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -292,7 +322,7 @@ class ProdSecurityTest {
     @Test
     void nonAdminIsForbiddenFromOutboxAndAdminCanListAllAgents() throws Exception {
         mockMvc.perform(get("/api/admin/outbox")
-                        .with(jwt().jwt(token -> token.subject("alice"))))
+                        .with(userJwt("alice")))
                 .andExpect(status().isForbidden())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
                         .jsonPath("$.errorCode").value("ACCESS_DENIED"))
@@ -300,8 +330,7 @@ class ProdSecurityTest {
                         .jsonPath("$.message").value("Accès interdit."));
 
         mockMvc.perform(get("/api/agents?all=true")
-                        .with(jwt().jwt(token -> token.subject("root"))
-                                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+                        .with(adminJwt("root")))
                 .andExpect(status().isOk());
     }
 
@@ -312,15 +341,14 @@ class ProdSecurityTest {
         Agent bobAgent = agentRepository.saveAndFlush(Agent.builder()
                 .name("bob scoped").ownerId("bob").status(AgentStatus.DRAFT).build());
         mockMvc.perform(get("/api/agents?all=true&ownerId=bob")
-                        .with(jwt().jwt(token -> token.subject("root"))
-                                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+                        .with(adminJwt("root")))
                 .andExpect(status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
                         .jsonPath("$[?(@.id == " + bobAgent.getId() + ")]").exists())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
                         .jsonPath("$[?(@.id == " + aliceAgent.getId() + ")]").doesNotExist());
         mockMvc.perform(get("/api/agents?all=true&ownerId=bob")
-                        .with(jwt().jwt(token -> token.subject("alice"))))
+                        .with(userJwt("alice")))
                 .andExpect(status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
                         .jsonPath("$[?(@.id == " + aliceAgent.getId() + ")]").exists())
@@ -338,12 +366,20 @@ class ProdSecurityTest {
                 .build();
 
         assertTrue(converter.convert(token).getAuthorities().contains(new SimpleGrantedAuthority("ROLE_ADMIN")));
+
+        Jwt userToken = Jwt.withTokenValue("not-a-secret")
+                .header("alg", "none")
+                .subject("alice")
+                .claim("realm_access", Map.of("roles", List.of("user")))
+                .build();
+        assertTrue(converter.convert(userToken).getAuthorities().contains(new SimpleGrantedAuthority("ROLE_USER")));
     }
 
     @Test
     void profileUsesJwtDisplayNameAndTreatsMissingRoleAsUser() throws Exception {
         mockMvc.perform(get("/api/me").with(jwt().jwt(token -> token.subject("profile-user")
-                        .claim("preferred_username", "profile-name"))))
+                        .claim("preferred_username", "profile-name"))
+                        .authorities(new SimpleGrantedAuthority("ROLE_USER"))))
                 .andExpect(status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
                         .jsonPath("$.userId").value("profile-user"))
@@ -368,8 +404,7 @@ class ProdSecurityTest {
         event = outboxEvents.saveAndFlush(event);
 
         mockMvc.perform(post("/api/admin/outbox/{id}/retry", event.getId())
-                        .with(jwt().jwt(token -> token.subject("root"))
-                                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+                        .with(adminJwt("root")))
                 .andExpect(status().isNoContent());
         OutboxEvent retried = outboxEvents.findById(event.getId()).orElseThrow();
         assertTrue(retried.getStatus() == OutboxStatus.PENDING);

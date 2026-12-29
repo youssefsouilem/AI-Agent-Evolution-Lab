@@ -8,6 +8,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import tn.esprit.agentservice.entity.Agent;
 import tn.esprit.agentservice.entity.AgentConfiguration;
@@ -45,6 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "m1.outbox.poll-interval-ms=3600000"
 })
+@ActiveProfiles("dev")
 @AutoConfigureMockMvc
 @TestPropertySource(properties = "OPENAI_API_KEY=test-key-not-real")
 class FeatureApiTest {
