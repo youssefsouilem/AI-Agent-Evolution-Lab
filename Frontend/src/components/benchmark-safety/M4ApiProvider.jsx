@@ -17,6 +17,8 @@ export function M4ApiProvider({ children }) {
   const [runs, setRuns] = useState([])
   const [requests, setRequests] = useState([])
   const [safety, setSafety] = useState({})
+  const [safetyCases, setSafetyCases] = useState([])
+  const [safetyRunning, setSafetyRunning] = useState(null) // version en cours de test
   const [rankings, setRankings] = useState({})
   const [m1Down, setM1DownState] = useState(false)
   const [online, setOnline] = useState(true)
@@ -54,6 +56,7 @@ export function M4ApiProvider({ children }) {
     }
   }, [loadSafety])
   useEffect(() => { safe(loadAgentVersions(), null) }, [loadAgentVersions])
+  useEffect(() => { api.apiListSafetyTests().then(setSafetyCases).catch(() => {}) }, [])
 
   // Chargement initial
   useEffect(() => {
@@ -142,17 +145,18 @@ export function M4ApiProvider({ children }) {
 
   /* ---------- Sécurité ---------- */
   const runSafety = async (versionId) => {
+    setSafetyRunning(versionId)
     try {
       const since = Date.now() - 2000
       await api.apiRunSafety(versionId, AGENT_VERSIONS.find((a) => a.id === versionId)?.agentId)
-      toast('Tests de sécurité lancés…')
-      for (let i = 0; i < 180; i += 1) { // le backend (et Promptfoo) travaillent en arrière-plan : on revient chercher le rapport
+      toast('Tests de sécurité lancés : environ 2 minutes.')
+      for (let i = 0; i < 360; i += 1) { // le backend (et Promptfoo) travaillent en arrière-plan : on revient chercher le rapport
         await new Promise((res) => setTimeout(res, 1000))
         const rep = await api.apiSafetyReport(versionId, since)
         if (rep && rep.fresh) { setSafety((s) => ({ ...s, [versionId]: rep })); toast('Tests de sécurité terminés.'); return }
       }
       toast('Les tests de sécurité prennent plus de temps que prévu : rechargez la page dans un instant.')
-    } catch (e) { fail(e) }
+    } catch (e) { fail(e) } finally { setSafetyRunning(null) }
   }
 
   // Classement : une ligne par version testée, au format attendu par l'onglet Résultats
@@ -166,7 +170,7 @@ export function M4ApiProvider({ children }) {
   const value = {
     benchmarks, runs, requests, m1Down, attempt: null, safety, ranking, online,
     pendingCount: requests.filter((r) => r.status === 'PENDING').length,
-    launchRun, retryRun, deleteRun, scoreOf, addBenchmark, updateBenchmark, addChallenge, toggleSplit, deleteBenchmark, requestAction, decide, runSafety,
+    launchRun, retryRun, deleteRun, scoreOf, addBenchmark, updateBenchmark, addChallenge, toggleSplit, deleteBenchmark, requestAction, decide, runSafety, safetyCases, safetyRunning,
   }
   return <M4Context.Provider value={value}>{children}</M4Context.Provider>
 }

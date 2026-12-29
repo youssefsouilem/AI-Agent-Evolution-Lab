@@ -10,12 +10,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 
 
 public class FeignAgentExecutor implements AgentExecutor {
 
     private static final long CONNECT_TIMEOUT_MS = 3000;
+    private static final Pattern ERROR_CODE = Pattern.compile("\"errorCode\"\\s*:\\s*\"([A-Z0-9_]{3,60})\"");
 
     private final M1Client client;
 
@@ -56,10 +59,16 @@ public class FeignAgentExecutor implements AgentExecutor {
             if (e.status() == 504) {
                 throw new AgentTimeoutException("M1 a répondu 504 (délai dépassé)");
             }
-            throw new AgentUnavailableException("M1 a répondu " + e.status());
+            throw new AgentUnavailableException("M1 a répondu " + e.status(), errorCodeOf(e));
         } catch (RuntimeException e) {
             throw new AgentUnavailableException("Appel à M1 impossible : " + e.getMessage());
         }
+    }
+
+    /** M1 explique son erreur dans "errorCode" : on distingue ainsi « M1 arrêté » de « fournisseur d'IA en erreur ». */
+    private static String errorCodeOf(FeignException e) {
+        Matcher m = ERROR_CODE.matcher(e.contentUTF8());
+        return m.find() ? m.group(1) : null;
     }
 
     static AgentResponse toResponse(JsonNode node, long measuredMs) {
@@ -85,4 +94,4 @@ public class FeignAgentExecutor implements AgentExecutor {
         }
         return new AgentResponse(output, latency, tokens, tools);
     }
-}
+}

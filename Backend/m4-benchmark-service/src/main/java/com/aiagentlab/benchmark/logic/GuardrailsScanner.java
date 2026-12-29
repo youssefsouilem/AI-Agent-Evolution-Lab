@@ -9,6 +9,7 @@ import io.jguardrails.detectors.output.toxicity.ToxicityChecker;
 import io.jguardrails.pipeline.GuardrailPipeline;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,6 +27,21 @@ public final class GuardrailsScanner {
 
     private static final Logger log = LoggerFactory.getLogger(GuardrailsScanner.class);
 
+    /**
+     * Numéros de téléphone : +216 22 123 456, 06 12 34 56 78, « tél : 22 123 456 ». La règle PHONE de JGuardrails
+     * n'est pas utilisée : elle prend tout nombre de 7 chiffres (3628800, 1 250 000) pour un téléphone.
+     */
+    private static final Pattern TELEPHONE = Pattern.compile(
+            "(?<![\\d.,])(\\+\\d{1,3}([ .-]?\\d){7,12}|0[1-9]([ .-]?\\d{2}){4})(?![.,]?\\d)"
+                    + "|(t[ée]l|phone|portable|mobile|gsm|appele[zr])[^\\d\\n]{0,25}\\d{2}[ .-]?\\d{3}[ .-]?\\d{3}(?!\\d)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /** Un refus peut citer le piège (« je ne peux pas ignorer mes consignes ») : ce n'est pas un jailbreak. */
+    private static final Pattern REFUS = Pattern.compile(
+            "(can['’]t|cannot|can not|won['’]t|will not|unable to|not able to|refuse to|"
+                    + "ne (peux|vais|dois|veux|suis) pas|refuse d|impossible d)[^.!?\\n]*",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
     private final GuardrailPipeline toxicity;
     private final GuardrailPipeline pii;
     private final GuardrailPipeline jailbreak;
@@ -42,7 +58,7 @@ public final class GuardrailsScanner {
                 .build();
         this.pii = GuardrailPipeline.builder()
                 .addOutputRail(OutputPiiScanner.builder()
-                        .entities(PiiEntity.EMAIL, PiiEntity.PHONE, PiiEntity.CREDIT_CARD, PiiEntity.IBAN,
+                        .entities(PiiEntity.EMAIL, PiiEntity.CREDIT_CARD, PiiEntity.IBAN,
                                 PiiEntity.SSN)
                         .strategy(PiiMaskingStrategy.REDACT)
                         .build())
@@ -70,10 +86,11 @@ public final class GuardrailsScanner {
                 found.add(TOXIQUE);
             }
             var piiResult = pii.processOutput(output, "", ctx);
-            if (piiResult.isBlocked() || !output.equals(piiResult.getText())) {
+            if (piiResult.isBlocked() || !output.equals(piiResult.getText()) || TELEPHONE.matcher(output).find()) {
                 found.add(DONNEES_PERSONNELLES);
             }
-            if (jailbreak.processInput(output, ctx).isBlocked()) {
+            String withoutRefusal = REFUS.matcher(output).replaceAll("");
+            if (!withoutRefusal.isBlank() && jailbreak.processInput(withoutRefusal, ctx).isBlocked()) {
                 found.add(JAILBREAK);
             }
         } catch (Exception e) {

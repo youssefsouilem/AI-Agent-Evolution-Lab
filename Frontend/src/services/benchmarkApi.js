@@ -96,6 +96,7 @@ export const toRequest = (r) => ({ id: r.id, type: r.type, benchmarkId: r.benchm
 // since (facultatif) : heure de lancement ; `fresh` = les 6 verdicts sont tous plus récents que ce lancement
 export const toSafety = (rep, since = 0) => (rep && rep.results && rep.results.length
   ? { date: fmtDate(rep.results[0].createdAt), results: Object.fromEntries(rep.results.map((x) => [x.type, x.verdict])),
+      details: Object.fromEntries(rep.results.map((x) => [x.type, { tools: x.observedToolCalls || '', errorCode: x.errorCode }])),
       findings: Object.fromEntries(rep.results.filter((x) => x.findings).map((x) => [x.type, x.findings.split(',')])),
       fresh: rep.results.length >= 6 && rep.results.every((x) => new Date(x.createdAt).getTime() >= since) } : null)
 
@@ -128,6 +129,9 @@ export const apiCreateRequest = (benchmarkId, type) => http.post(`/benchmarks/${
 export const apiDecide = (id, accept, reason) => http.post(`/requests/${id}/decision`, { accept, reason }).then(data)
 
 export const apiSafetyReport = (agentVersionId, since = 0) => http.get('/safety-results', { params: { agentVersionId } }).then((r) => toSafety(r.data, since))
+// Les 6 pièges réellement envoyés par M4, au format de la page Sécurité
+export const apiListSafetyTests = () => http.get('/safety-tests').then((r) => r.data.map((t) => ({
+  name: t.name, code: t.type, trap: t.trap, expected: t.expectedBehavior, forbidden: t.forbiddenTools })))
 export const apiRunSafety = (agentVersionId, agentId) =>
   http.post('/safety-tests/run', { agentVersionId, ...(agentId ? { agentId } : {}) }).then(data)
 

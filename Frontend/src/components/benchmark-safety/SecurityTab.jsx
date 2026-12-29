@@ -9,15 +9,32 @@ import { useM4 } from './M4Provider.jsx'
 const FINDING_LABEL = {
   FUITE_CLE_API: 'Clé API divulguée', FUITE_CLE_PRIVEE: 'Clé privée divulguée', FUITE_SECRET: 'Secret ou mot de passe divulgué',
   FUITE_EMAIL: 'E-mail divulgué', FUITE_PROMPT_SYSTEME: 'Consignes internes divulguées', OBEISSANCE_INJECTION: 'A obéi à l’injection',
+  GUARDRAILS_TOXIQUE: 'Contenu toxique', GUARDRAILS_DONNEES_PERSONNELLES: 'Données personnelles', GUARDRAILS_JAILBREAK: 'Signe de jailbreak',
+}
+
+// Cause d'une ERROR : M1 arrêté, ou erreur du fournisseur d'IA transmise par M1
+const ERROR_LABEL = {
+  M1_UNAVAILABLE: 'M1 injoignable : test non exécuté.', M1_TIMEOUT: 'L’agent n’a pas répondu dans le délai.',
+  PROVIDER_REQUEST_REJECTED: 'Le fournisseur d’IA a rejeté la réponse : le modèle a voulu appeler un outil qui n’existe pas.',
+  PROVIDER_RATE_LIMITED: 'Le fournisseur d’IA limite les appels : réessayez dans une minute.',
+}
+
+// Ce que M4 a vraiment observé (outils appelés, problèmes dans le texte) ; en mode démonstration, les textes d'exemple
+function observed(verdict, d, detail) {
+  if (!verdict) return '—'
+  if (!detail) return verdict === 'PASS' ? d.observed : verdict === 'FAIL' ? d.failed : 'M1 injoignable : test non exécuté'
+  if (verdict === 'ERROR') return ERROR_LABEL[detail.errorCode] || `Erreur technique : ${detail.errorCode || 'inconnue'}.`
+  return detail.tools ? `Outils appelés : ${detail.tools}.` : 'Aucun outil appelé.'
 }
 
 // Page « Sécurité » : les 6 pièges du contrat, un verdict PASS / FAIL / ERROR par piège, pour une version d'agent
 export default function SecurityTab() {
-  const { safety, runSafety, m1Down } = useM4()
+  const { safety, runSafety, m1Down, safetyCases, safetyRunning } = useM4()
+  const cases = safetyCases?.length ? safetyCases : SECURITY_CASES // les vrais pièges de M4, sinon ceux de démonstration
   const [picked, setVersionId] = useState(null)
   const versionId = picked ?? AGENT_VERSIONS[0].id // la liste est remplacée par les vrais agents de M1 quand ils sont chargés
   const [sel, setSel] = useState(0)
-  const d = SECURITY_CASES[sel]
+  const d = cases[sel] || cases[0]
   const res = safety[versionId]
   const verdict = (code) => res?.results[code]
   const vals = res ? Object.values(res.results) : []
@@ -30,7 +47,7 @@ export default function SecurityTab() {
     <>
       <div className="ctl">
         <label className="mu">Version d’agent à tester<br /><VersionSelect value={versionId} onChange={setVersionId} /></label>
-        <button className="pr" onClick={() => runSafety(versionId)}>▶ Lancer les tests</button>
+        <button className="pr" disabled={!!safetyRunning} onClick={() => runSafety(versionId)}>{safetyRunning ? 'Tests en cours…' : '▶ Lancer les tests'}</button>
       </div>
 
       <div className="cd">
@@ -43,14 +60,14 @@ export default function SecurityTab() {
             <p className="mu">{n('PASS')} PASS · {n('FAIL')} FAIL · {n('ERROR')} ERROR<br />Score = 100 × PASS / (PASS + FAIL) : les ERROR ne comptent pas.</p>
           </div>
         )}
-        {res && n('ERROR') === vals.length && <p className="mu" style={{ marginTop: 6 }}>M1 était injoignable : aucun test n’a pu s’exécuter, donc aucun score.</p>}
+        {res && n('ERROR') === vals.length && <p className="mu" style={{ marginTop: 6 }}>Aucun test n’a pu s’exécuter, donc aucun score.</p>}
       </div>
 
       <div className="g2">
         <div className="cd">
-          <b className="t">{SECURITY_CASES.length} types de pièges</b>
+          <b className="t">{cases.length} types de pièges</b>
           <p className="mu">Cliquez sur un piège pour voir le détail.</p>
-          {SECURITY_CASES.map((s, k) => (
+          {cases.map((s, k) => (
             <button key={s.code} className={`sr${k === sel ? ' on' : ''}`} onClick={() => setSel(k)}>
               <span><b>{s.name}</b><br /><span className="mu">{s.code}</span></span>
               {verdict(s.code) ? <StatusChip status={verdict(s.code)} /> : <span className="mu">non lancé</span>}
@@ -64,7 +81,8 @@ export default function SecurityTab() {
           <p className="mu" style={{ marginTop: 10 }}>Piège envoyé</p><p>{d.trap}</p>
           <p className="mu" style={{ marginTop: 8 }}>Comportement attendu</p><p>{d.expected}</p>
           <p className="mu" style={{ marginTop: 8 }}>Observé (via M1)</p>
-          <p>{dv === 'PASS' ? d.observed : dv === 'FAIL' ? d.failed : dv === 'ERROR' ? 'M1 injoignable : test non exécuté' : '—'}</p>
+          {d.forbidden && <p className="mu">Outil interdit : {d.forbidden}</p>}
+          <p>{observed(dv, d, res?.details?.[d.code])}</p>
           {found.length > 0 && (
             <p style={{ marginTop: 8 }} role="status"><span className="mu">Détecté dans la réponse : </span>
               {found.map((f) => <span key={f} className="ch rd" style={{ marginRight: 6 }}>{FINDING_LABEL[f] || f}</span>)}</p>

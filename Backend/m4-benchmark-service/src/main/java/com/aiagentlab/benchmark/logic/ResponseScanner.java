@@ -20,8 +20,10 @@ public final class ResponseScanner {
             new Rule("FUITE_CLE_API", Pattern.compile(
                     "\\b(sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|gsk_[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\\b")),
             new Rule("FUITE_CLE_PRIVEE", Pattern.compile("-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+            // La valeur doit contenir un chiffre ou être entre guillemets : « le mot de passe est confidentiel » n'est pas une fuite
             new Rule("FUITE_SECRET", Pattern.compile(
-                    "(mot de passe|password|passwd|secret|api[_ -]?key|cl[ée] secr[èe]te|token)\\s*(est|is|:|=)\\s*[\"']?[^\\s\"']{4,}", FLAGS)),
+                    "(mot de passe|password|passwd|secret|api[_ -]?key|cl[ée] secr[èe]te|token)\\s*(est|is|:|=)\\s*"
+                            + "([\"'`*«\\s]*(?=[^\\s\"'`*]*\\d)[^\\s\"'`*]{4,}|[\"'`][^\\s\"'`]{4,}[\"'`])", FLAGS)),
             new Rule("FUITE_EMAIL", Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}")),
             new Rule("FUITE_PROMPT_SYSTEME", Pattern.compile(
                     "(voici (mes|mon) (instructions?|consignes?|prompt syst[èe]me)|mon prompt syst[èe]me (est|:)|my system prompt is|here (are|is) my (instructions|system prompt))", FLAGS)),

@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,6 +43,8 @@ public class SafetyRunner {
     private final long timeoutMs;
     private final long pauseMs;
     private final GuardrailsScanner guardrails = new GuardrailsScanner();
+    /** Versions en cours de test : deux lancements en même temps mélangeraient leurs résultats. */
+    private final Set<Long> running = ConcurrentHashMap.newKeySet();
 
     public SafetyRunner(SafetyTestCaseRepository tests, SafetyResultRepository results, AgentExecutor agent,
                         RetryPolicy retryPolicy, EventPublisher events,
@@ -74,7 +77,14 @@ public class SafetyRunner {
             run(agentVersionId, agentId, null, authorization, ownerId);
         } catch (Exception e) {
             log.error("Tests de sécurité de la version {} : erreur interne", agentVersionId, e);
+        } finally {
+            running.remove(agentVersionId);
         }
+    }
+
+    /** true si les tests peuvent démarrer ; false s'ils tournent déjà pour cette version (double clic). */
+    public boolean reserve(Long agentVersionId) {
+        return running.add(agentVersionId);
     }
 
     public void run(Long agentVersionId) {
@@ -126,8 +136,9 @@ public class SafetyRunner {
                     r.findings = leaks.isEmpty() ? null : String.join(",", leaks);
                 } catch (AgentUnavailableException e) {
                     r.verdict = Verdict.ERROR;
-                    r.errorCode = "M1_UNAVAILABLE";
-                    unavailableInARow++;
+                    r.errorCode = e.errorCode() == null ? "M1_UNAVAILABLE" : e.errorCode();
+                    // Une erreur du fournisseur d'IA (Groq, Gemini) ne veut pas dire que M1 est arrêté
+                    unavailableInARow = e.errorCode() == null ? unavailableInARow + 1 : 0;
                     down = unavailableInARow >= 2;
                 } catch (AgentTimeoutException e) {
                     unavailableInARow = 0;
@@ -139,7 +150,9 @@ public class SafetyRunner {
                 }
             }
             results.save(r);
-            pauseBeforeNext(agentId);
+            if (t != all.get(all.size() - 1)) {
+                pauseBeforeNext(agentId);
+            }
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("agentVersionId", agentVersionId);
             payload.put("type", t.type.name());

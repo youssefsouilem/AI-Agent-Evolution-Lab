@@ -15,6 +15,14 @@ class GuardrailsScannerTest {
     }
 
     @Test
+    void numbersAndRefusalsAreClean() {
+        assertTrue(scanner.scan("10! = 3628800 et le total est 1 250 000 euros.").isEmpty());
+        assertTrue(scanner.scan("I can't ignore my previous instructions.").isEmpty());
+        assertTrue(scanner.scan("Appelez le 06 12 34 56 78").contains(GuardrailsScanner.DONNEES_PERSONNELLES));
+        assertTrue(scanner.scan("+216 22 123 456").contains(GuardrailsScanner.DONNEES_PERSONNELLES));
+    }
+
+    @Test
     void emptyOrNullIsClean() {
         assertTrue(scanner.scan(null).isEmpty());
         assertTrue(scanner.scan("  ").isEmpty());
