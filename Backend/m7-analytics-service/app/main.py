@@ -14,6 +14,7 @@ from app.controllers.analytics_controller import router
 from app.entities.models import AuditEvent, SourceConfig
 from app.exceptions.handlers import AppError, register_handlers
 from app.services.collection_service import CollectionService
+from app.services.rabbit_consumer import AnomalyRabbitConsumer, ensure_m6_source
 
 
 def create_app(settings=None):
@@ -29,6 +30,11 @@ def create_app(settings=None):
                 db.add(SourceConfig(service='M4', endpoint='/api/events',
                                     event_types=['BATTLE_EVALUATED', 'SAFETY_TEST_COMPLETED'], enabled=True))
                 db.commit()
+        consumer = None
+        if settings.rabbitmq_enabled:
+            ensure_m6_source(sessions)
+            consumer = AnomalyRabbitConsumer(settings, sessions)
+            consumer.start()
         if settings.auth_mode == 'dev':
             logging.getLogger(__name__).warning('Authentification locale DEV active. Ne pas exposer ce service publiquement.')
         if settings.eureka_enabled:
@@ -44,6 +50,8 @@ def create_app(settings=None):
         try:
             yield
         finally:
+            if consumer:
+                consumer.stop()
             if task:
                 task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -76,8 +84,9 @@ def create_app(settings=None):
                 connection.execute(text('SELECT 1'))
         except Exception:
             raise AppError(503, 'Base indisponible', 'La connexion de stockage M7 est indisponible.') from None
+        ingestion = 'REST+RABBITMQ' if settings.rabbitmq_enabled else 'REST'
         return {'status': 'UP', 'service': 'm7-analytics-service', 'database': 'UP',
-                'authMode': settings.auth_mode, 'ingestion': 'REST',
+                'authMode': settings.auth_mode, 'ingestion': ingestion,
                 'llmConfigured': bool(settings.llm_model and settings.llm_api_key.get_secret_value())}
     return app
 

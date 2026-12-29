@@ -1,0 +1,15 @@
+{
+  "name": "iforest-20261127-000843",
+  "algorithm": "IsolationForest",
+  "contamination": 0.05,
+  "thresholdScore": 0.6043,
+  "features": [
+    "durationMs",
+    "tokensUsed",
+    "retryCount"
+  ],
+  "trainingRows": 500,
+  "dataSource": "synthetic",
+  "active": true,
+  "trainedAt": "2026-11-27T00:08:43.935594+00:00"
+}
