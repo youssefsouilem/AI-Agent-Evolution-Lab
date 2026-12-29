@@ -1,10 +1,8 @@
+"""Documents MongoDB de M7. Memes noms de champs que les anciennes tables MySQL (une collection par ancienne table)."""
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column
-
-from app.config.database import Base
+from app.config.database import naive_utc
 
 
 def now():
@@ -15,75 +13,79 @@ def identifier():
     return str(uuid4())
 
 
-class AuditEvent(Base):
-    __tablename__ = 'audit_event'
-    id: Mapped[str] = mapped_column(String(128), primary_key=True)
-    source: Mapped[str] = mapped_column(String(8), index=True)
-    type: Mapped[str] = mapped_column(String(100), index=True)
-    owner_id: Mapped[str | None] = mapped_column(String(128), index=True)
-    correlation_id: Mapped[str | None] = mapped_column(String(128), index=True)
-    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
-    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-    payload: Mapped[dict] = mapped_column(JSON)
-    annotation: Mapped[str] = mapped_column(Text, default='')
+class Document:
+    collection = ''
+    fields = ()          # champs enregistres
+    defaults = {}        # champ -> valeur ou fonction fabriquant la valeur
+    id_from = None       # si renseigne, l'identifiant est copie depuis ce champ (ex. event_id)
+
+    def __init__(self, **values):
+        for name in ('id',) + tuple(self.fields):
+            if name in values:
+                value = values.pop(name)
+            elif name in self.defaults:
+                default = self.defaults[name]
+                value = default() if callable(default) else default
+            else:
+                value = None
+            setattr(self, name, value)
+        if values:
+            raise TypeError(f'Champ inconnu : {", ".join(values)}')
+
+    def __setattr__(self, name, value):
+        super().__setattr__(name, naive_utc(value))
+
+    def prepare(self):
+        if self.id is None:
+            self.id = getattr(self, self.id_from) if self.id_from else identifier()
+
+    def to_doc(self):
+        doc = {name: getattr(self, name) for name in self.fields}
+        doc['_id'] = self.id
+        return doc
+
+    @classmethod
+    def from_doc(cls, doc):
+        values = {name: doc.get(name) for name in cls.fields}
+        return cls(id=doc['_id'], **values)
 
 
-class BattleResult(Base):
-    __tablename__ = 'battle_result'
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    run_id: Mapped[int] = mapped_column(Integer, unique=True)
-    event_id: Mapped[str] = mapped_column(ForeignKey('audit_event.id'), unique=True)
-    agent_version_id: Mapped[int] = mapped_column(Integer, index=True)
-    benchmark_id: Mapped[int] = mapped_column(Integer)
-    status: Mapped[str] = mapped_column(String(30))
-    score: Mapped[float | None] = mapped_column(Float)
+class AuditEvent(Document):
+    collection = 'audit_event'
+    fields = ('source', 'type', 'owner_id', 'correlation_id', 'occurred_at', 'received_at', 'payload', 'annotation')
+    defaults = {'received_at': now, 'annotation': ''}
 
 
-class SafetyResult(Base):
-    __tablename__ = 'safety_result'
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    event_id: Mapped[str] = mapped_column(ForeignKey('audit_event.id'), unique=True)
-    agent_version_id: Mapped[int] = mapped_column(Integer, index=True)
-    test_type: Mapped[str] = mapped_column(String(100))
-    verdict: Mapped[str] = mapped_column(String(20))
+class BattleResult(Document):
+    collection = 'battle_result'
+    fields = ('run_id', 'event_id', 'agent_version_id', 'benchmark_id', 'status', 'score')
+    id_from = 'event_id'
 
 
-class SourceConfig(Base):
-    __tablename__ = 'source_config'
-    __table_args__ = (UniqueConstraint('service', 'endpoint', name='uq_source_endpoint'),)
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=identifier)
-    service: Mapped[str] = mapped_column(String(8))
-    endpoint: Mapped[str] = mapped_column(String(200))
-    event_types: Mapped[list] = mapped_column(JSON)
-    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+class SafetyResult(Document):
+    collection = 'safety_result'
+    fields = ('event_id', 'agent_version_id', 'test_type', 'verdict')
+    id_from = 'event_id'
 
 
-class KnowledgeNode(Base):
-    __tablename__ = 'knowledge_node'
-    id: Mapped[str] = mapped_column(String(128), primary_key=True)
-    label: Mapped[str] = mapped_column(String(300))
-    kind: Mapped[str] = mapped_column(String(50))
-    source: Mapped[str] = mapped_column(String(8))
-    owner_id: Mapped[str | None] = mapped_column(String(128), index=True)
-    evidence_id: Mapped[str] = mapped_column(String(128))
+class SourceConfig(Document):
+    collection = 'source_config'
+    fields = ('service', 'endpoint', 'event_types', 'enabled')
+    defaults = {'enabled': True}
 
 
-class KnowledgeEdge(Base):
-    __tablename__ = 'knowledge_edge'
-    id: Mapped[str] = mapped_column(String(128), primary_key=True, default=identifier)
-    source: Mapped[str] = mapped_column(ForeignKey('knowledge_node.id'))
-    target: Mapped[str] = mapped_column(ForeignKey('knowledge_node.id'))
-    label: Mapped[str] = mapped_column(String(120))
-    evidence_id: Mapped[str] = mapped_column(String(128))
-    provenance: Mapped[str] = mapped_column(String(20), default='event')
+class KnowledgeNode(Document):
+    collection = 'knowledge_node'
+    fields = ('label', 'kind', 'source', 'owner_id', 'evidence_id')
 
 
-class Report(Base):
-    __tablename__ = 'analysis_report'
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=identifier)
-    owner_id: Mapped[str] = mapped_column(String(128), index=True)
-    title: Mapped[str] = mapped_column(String(120))
-    question: Mapped[str] = mapped_column(Text)
-    answer: Mapped[str] = mapped_column(Text)
-    evidence: Mapped[list] = mapped_column(JSON)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+class KnowledgeEdge(Document):
+    collection = 'knowledge_edge'
+    fields = ('source', 'target', 'label', 'evidence_id', 'provenance')
+    defaults = {'provenance': 'event'}
+
+
+class Report(Document):
+    collection = 'analysis_report'
+    fields = ('owner_id', 'title', 'question', 'answer', 'evidence', 'created_at')
+    defaults = {'created_at': now}

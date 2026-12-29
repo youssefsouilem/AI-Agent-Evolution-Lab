@@ -1,7 +1,5 @@
 from statistics import mean
 
-from sqlalchemy import delete, select
-
 from app.entities.models import AuditEvent, BattleResult, KnowledgeEdge, KnowledgeNode, Report, SafetyResult, SourceConfig, identifier, now
 from app.exceptions.handlers import AppError
 from app.repositories.analytics_repository import AnalyticsRepository
@@ -33,10 +31,12 @@ class AnalyticsService:
         return {'a': summarize(a), 'b': summarize(b)}
 
     def alerts(self, owner):
-        query = select(BattleResult.agent_version_id).join(AuditEvent, AuditEvent.id == BattleResult.event_id)
-        if owner is not None:
-            query = query.where(AuditEvent.owner_id == owner)
-        versions = self.db.scalars(query.distinct()).all()
+        if owner is None:
+            versions = self.db.distinct(BattleResult, 'agent_version_id')
+        else:
+            own_events = self.db.ids(AuditEvent, {'owner_id': owner})
+            versions = self.db.distinct(BattleResult, 'agent_version_id', {'event_id': {'$in': own_events}})
+        versions = sorted(versions)
         alerts = []
         for version in versions:
             results = self.repo.scores(version, owner)[:6]
@@ -83,24 +83,24 @@ class AnalyticsService:
         if not enabled:
             raise AppError(403, 'Conservation de l’audit', 'La suppression est désactivée par la politique de conservation de M7.')
         identifiers = set(identifiers)
+        listed = sorted(identifiers)
         events = [self.repo.get(AuditEvent, value) for value in identifiers]
-        if self.db.scalar(select(KnowledgeEdge.id).where(KnowledgeEdge.evidence_id.in_(identifiers), KnowledgeEdge.provenance == 'manual').limit(1)):
+        if self.db.exists(KnowledgeEdge, {'evidence_id': {'$in': listed}, 'provenance': 'manual'}):
             raise AppError(409, 'Preuve encore utilisée', 'Supprimez les corrections manuelles liées avant cet événement.')
-        for report in self.db.scalars(select(Report)):
+        for report in self.db.find(Report):
             if any(proof.get('eventId') in identifiers for proof in report.evidence):
                 raise AppError(409, 'Preuve conservée', 'Un rapport enregistré utilise un événement de la sélection.')
         # Conserver l'intégrité : retirer les liens, puis les nœuds, puis les événements.
-        nodes = list(self.db.scalars(select(KnowledgeNode.id).where(KnowledgeNode.evidence_id.in_(identifiers))))
-        if nodes and self.db.scalar(select(KnowledgeEdge.id).where(
-                KnowledgeEdge.provenance == 'manual',
-                KnowledgeEdge.source.in_(nodes) | KnowledgeEdge.target.in_(nodes)).limit(1)):
+        nodes = self.db.ids(KnowledgeNode, {'evidence_id': {'$in': listed}})
+        if nodes and self.db.exists(KnowledgeEdge, {'provenance': 'manual', '$or': [
+                {'source': {'$in': nodes}}, {'target': {'$in': nodes}}]}):
             raise AppError(409, 'Entité encore utilisée', 'Une relation manuelle utilise une entité concernée par cette suppression.')
-        self.db.execute(delete(KnowledgeEdge).where(KnowledgeEdge.evidence_id.in_(identifiers)))
+        self.db.delete_many(KnowledgeEdge, {'evidence_id': {'$in': listed}})
         if nodes:
-            self.db.execute(delete(KnowledgeEdge).where(KnowledgeEdge.source.in_(nodes) | KnowledgeEdge.target.in_(nodes)))
-            self.db.execute(delete(KnowledgeNode).where(KnowledgeNode.id.in_(nodes)))
-        self.db.execute(delete(BattleResult).where(BattleResult.event_id.in_(identifiers)))
-        self.db.execute(delete(SafetyResult).where(SafetyResult.event_id.in_(identifiers)))
+            self.db.delete_many(KnowledgeEdge, {'$or': [{'source': {'$in': nodes}}, {'target': {'$in': nodes}}]})
+            self.db.delete_many(KnowledgeNode, {'id': {'$in': nodes}})
+        self.db.delete_many(BattleResult, {'event_id': {'$in': listed}})
+        self.db.delete_many(SafetyResult, {'event_id': {'$in': listed}})
         for event in events:
             self.db.delete(event)
         self.db.flush()

@@ -46,6 +46,8 @@ public class Run {
     public Long retriedByRunId;
 
     public String createdBy;
+    /** Identifiant Keycloak (sub) du propriétaire : envoyé à M7 pour ranger l'événement dans son historique. */
+    public String ownerId;
     public Instant createdAt = Instant.now();
 
     // ---- Manche lancée par M5 (vides pour une manche lancée depuis M4)

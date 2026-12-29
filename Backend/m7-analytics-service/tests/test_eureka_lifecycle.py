@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
@@ -7,7 +9,7 @@ from app.main import create_app
 
 
 def test_info_and_eureka_urls_follow_the_advertised_instance():
-    settings = Settings(database_url='sqlite+pysqlite:///:memory:', auth_mode='dev',
+    settings = Settings(mongodb_uri=f'mongomock://{uuid4()}', auth_mode='dev',
                         eureka_enabled=True, service_host='127.0.0.1', service_port=18087,
                         collection_enabled=False, _env_file=None)
     with patch('py_eureka_client.eureka_client.init_async', new_callable=AsyncMock) as init, \

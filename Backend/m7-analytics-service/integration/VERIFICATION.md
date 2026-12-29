@@ -1,7 +1,7 @@
 # Vérification locale réalisée
 
 - Tests backend : 27 réussis ; compilation et test frontend réussis.
-- MySQL m7_analytics : stockage réel et compte dédié.
+- Stockage : vérifié avec MySQL `m7_analytics` avant la migration ; depuis la migration vers MongoDB (`m7_event_logging`), les tests automatiques passent sur une fausse base MongoDB et le test réel est à refaire avec MongoDB local.
 - Eureka M7 : présent et accessible.
 - Accès API par Gateway /m7/api/audit : 200 avec jeton ; accès direct sans jeton : 401.
 - Frontend : connexion Keycloak avec PKCE et compte ADMIN, tableau de bord, assistant et rapport enregistré vérifiés dans le navigateur.

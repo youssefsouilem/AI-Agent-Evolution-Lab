@@ -23,7 +23,7 @@ export default function BenchmarkGrid({ items }) {
       <div className="wc new" role="button" tabIndex={0} onClick={() => navigate('/benchmark-safety/nouveau')}
         onKeyDown={(e) => e.key === 'Enter' && navigate('/benchmark-safety/nouveau')}>
         <b>Créer un benchmark</b>
-        <span className="mu">À partir de zéro ou avec l’évaluation assistée</span>
+        <span className="mu">Écrivez vos défis et choisissez les poids du score</span>
       </div>
 
       {items.map((b) => {

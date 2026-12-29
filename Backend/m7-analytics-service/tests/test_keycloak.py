@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -20,7 +22,7 @@ def secured(monkeypatch):
             result.key = key.public_key()
             return result
     monkeypatch.setattr('app.config.security.key_client', lambda issuer: Keys())
-    settings = Settings(database_url='sqlite+pysqlite:///:memory:', auth_mode='keycloak', _env_file=None)
+    settings = Settings(mongodb_uri=f'mongomock://{uuid4()}', auth_mode='keycloak', _env_file=None)
     app = create_app(settings)
     def token(role='user', **changes):
         now = datetime.now(timezone.utc)

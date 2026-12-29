@@ -7,7 +7,20 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file='.env', extra='ignore')
-    database_url: str = 'mysql+pymysql://m7@127.0.0.1:3306/m7_analytics'
+    # MongoDB (base officielle de M7). 'mongomock://nom' = fausse base en memoire, pour les tests.
+    mongodb_uri: str = 'mongodb://localhost:27017'
+    mongodb_database: str = 'm7_event_logging'
+    # Ecoute RabbitMQ (communication asynchrone). M4 publie dans la file directe benchmarkQueue.
+    rabbitmq_enabled: bool = False
+    rabbitmq_host: str = 'localhost'
+    rabbitmq_port: int = 5672
+    rabbitmq_user: str = 'guest'
+    rabbitmq_password: SecretStr = SecretStr('guest')
+    rabbitmq_queues: str = 'benchmarkQueue'   # files directes a lire, separees par des virgules
+    # M1 publie dans l'exchange topic `agent.events` : M7 cree sa propre file liee a cet exchange.
+    rabbitmq_agent_exchange: str = 'agent.events'
+    rabbitmq_agent_queue: str = 'm7.agent.events'
+    rabbitmq_agent_routing_key: str = 'agent.#'
     app_host: str = '127.0.0.1'
     app_port: int = 8087
     api_root_path: str = '/m7'

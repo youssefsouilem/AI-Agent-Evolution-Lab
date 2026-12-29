@@ -6,8 +6,6 @@ import time
 from datetime import datetime, timezone
 
 import httpx
-from sqlalchemy import select
-
 from app.dto.schemas import EventMessage
 from app.entities.models import SourceConfig
 from app.services.event_service import EventService
@@ -27,7 +25,7 @@ class CollectionService:
     def ensure_sources(self):
         with self.sessions() as db:
             for name, kinds in TYPES.items():
-                source = db.scalar(select(SourceConfig).where(SourceConfig.service == name))
+                source = db.first(SourceConfig, {'service': name})
                 if source is None:
                     db.add(SourceConfig(service=name, endpoint='/api/events', event_types=kinds, enabled=True))
                 else:
@@ -86,7 +84,7 @@ class CollectionService:
                         self.results[name] = {**result, 'status': 'NOT_CONFIGURED'}
                         continue
                     with self.sessions() as db:
-                        enabled = db.scalar(select(SourceConfig).where(SourceConfig.service == name, SourceConfig.enabled.is_(True)))
+                        enabled = db.first(SourceConfig, {'service': name, 'enabled': True})
                     if not enabled:
                         self.results[name] = {**result, 'status': 'DISABLED'}
                         continue

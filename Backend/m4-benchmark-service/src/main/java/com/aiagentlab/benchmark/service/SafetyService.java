@@ -56,7 +56,8 @@ public class SafetyService {
         if (tests.count() == 0) {
             throw ApiException.conflict("NO_SAFETY_TESTS", "Aucun piège de sécurité n'est défini");
         }
-        runner.runAsync(agentVersionId, agentId);
+        // L'identité est lue ICI (thread de la requête) puis transmise à la tâche asynchrone.
+        runner.runAsync(agentVersionId, agentId, com.aiagentlab.benchmark.security.CurrentUser.subject());
     }
 
     @Transactional(readOnly = true)
