@@ -337,7 +337,7 @@ if (-not (Skipped 'm5')) {
     Start-ServiceWindow -Name 'm5-optimization-service' -Port 8085 -Dir $d -Run (Get-MavenRun $d) -Vars $MavenPathEnv
 }
 if (-not (Skipped 'm6')) {
-    $d = Join-Path $Backend 'AnomalyDetection'
+    $d = Join-Path $Backend 'm6-anomaly-detection'
     Start-ServiceWindow -Name 'm6-anomaly-service' -Port 8086 -Dir $d -Run (Get-MavenRun $d) -Vars $MavenPathEnv
 }
 if (-not (Skipped 'm7')) {
