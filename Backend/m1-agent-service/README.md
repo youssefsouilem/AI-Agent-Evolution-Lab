@@ -71,7 +71,7 @@ To verify that a broker outage does not fail agent creation, stop only RabbitMQ 
 
 Troubleshooting: use the same Compose file list with `logs m1-agent-service rabbitmq keycloak eureka-server`; wait for M1, RabbitMQ, Keycloak, and Eureka to be healthy or running in `ps`; check that the required host ports are available. To stop the stack without deleting data, use the same file list with `down`. Avoid `down -v` unless you intend to delete the M1 database, RabbitMQ data, and Keycloak realm state.
 
-Production uses a stateless Keycloak JWT resource server. Configure `KEYCLOAK_ISSUER_URI` to the realm issuer and set provider keys in the host/container environment before starting the service. Keys are read from the environment for provider calls; never add a key to source files, application YAML, HTTP examples, logs, or container images.
+Production uses a stateless Keycloak JWT resource server and is the default profile. The `dev` profile is opt-in and uses simulated identity headers; it is not Keycloak authentication. Configure `KEYCLOAK_ISSUER_URI` to the realm issuer and set provider keys in the host/container environment before starting the service. Keys are read from the environment for provider calls; never add a key to source files, application properties, HTTP examples, logs, or container images.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -79,23 +79,23 @@ Production uses a stateless Keycloak JWT resource server. Configure `KEYCLOAK_IS
 | `GEMINI_API_KEY` | unset | Google Gemini OpenAI-compatible endpoint (catalog default: Gemini 3.6 Flash) |
 | `GROQ_API_KEY` | unset | Groq OpenAI-compatible endpoint |
 | `OPENROUTER_API_KEY` | unset | OpenRouter OpenAI-compatible endpoint |
-| `KEYCLOAK_ISSUER_URI` | `http://localhost:8180/realms/ai-lab` | JWT issuer for non-Compose local runs |
+| `KEYCLOAK_ISSUER_URI` | `http://localhost:8180/realms/ai-lab` | JWT issuer |
 | `RABBITMQ_HOST` | `localhost` | RabbitMQ host |
 | `RABBITMQ_PORT` | `5672` | RabbitMQ port |
 | `RABBITMQ_USERNAME` | `guest` | RabbitMQ username |
 | `RABBITMQ_PASSWORD` | `guest` | RabbitMQ password |
 | `TOOLS_SERVICE_URL` | `http://localhost:8082` | M2 tool service |
-| `EUREKA_ENABLED` | `false` | Enable Eureka registration |
+| `EUREKA_ENABLED` | `true` | Enable Eureka registration |
 | `M1_DEMO_SEED` | `false` | Seed three dev demo agents |
-| `M1_CORS_ALLOWED_ORIGINS` | empty outside dev; Vite origin in dev | Comma-separated browser origins allowed to call `/api/**` |
+| `M1_CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174` | Comma-separated browser origins allowed to call `/api/**` |
 
 Other useful settings include `m1.outbox.poll-interval-ms` (2000), `m1.outbox.max-attempts` (10), `m1.outbox.confirm-timeout-ms` (5000), `m1.events.legacy-aliases` (temporary `true`), `m1.executions.stale-after-minutes` (5), `m1.quota.user-max-agents` (5), `m1.llm.strict-model-check` (`true`), `m1.llm.check-max-per-hour` (20), and `m1.assist.max-per-hour` (10). `timeoutSeconds` is limited to 5–120 seconds. CORS is configured for `/api/**`; it exposes `X-Total-Count`.
 
 ### Provider keys in IntelliJ
 
-Set keys only in the IntelliJ run configuration's **Environment variables** field: open **Run → Edit Configurations…**, select the M1 Spring Boot configuration, and enter only the provider keys you use (for example `GROQ_API_KEY=<your key>;GEMINI_API_KEY=<your key>`). Keep real values in your local IDE configuration or secret manager, not in this project, `.env` files, YAML, `requests.http`, or logs. Do not share or commit the run configuration. Remove a key to make that provider show as unavailable.
+Set keys only in the IntelliJ run configuration's **Environment variables** field: open **Run → Edit Configurations…**, select the M1 Spring Boot configuration, and enter only the provider keys you use (for example `GROQ_API_KEY=<your key>;GEMINI_API_KEY=<your key>`). Keep real values in your local IDE configuration or secret manager, not in this project, `.env` files, properties files, `requests.http`, or logs. Do not share or commit the run configuration. Remove a key to make that provider show as unavailable.
 
-The non-secret `m1.llm.providers` catalogue is configured in `application.yml`: each provider defines its id, label, enabled flag, key-variable name, OpenAI-compatible base URL, tool support, and model list. `GET /api/llm/models` returns provider ids, availability and public model metadata only. A version stores both provider and model; provide both when creating a version if model ids collide. Omitted providers are inferred only when exactly one available provider offers that model. Supported catalogue ids are `openai`, `gemini`, `groq`, and `openrouter`; Gemini defaults to `gemini-3.6-flash`. Saved Gemini 2.0 Flash versions are routed to Gemini 3.6 Flash when the replacement is configured. This configuration and fake-server tests do not establish that a real provider account, key, model entitlement, or live endpoint works.
+The non-secret `m1.llm.providers` catalogue is configured in `application.properties`: each provider defines its id, label, enabled flag, key-variable name, OpenAI-compatible base URL, tool support, and model list. `GET /api/llm/models` returns provider ids, availability and public model metadata only. A version stores both provider and model; provide both when creating a version if model ids collide. Omitted providers are inferred only when exactly one available provider offers that model. Supported catalogue ids are `openai`, `gemini`, `groq`, and `openrouter`; Gemini defaults to `gemini-3.6-flash`. Saved Gemini 2.0 Flash versions are routed to Gemini 3.6 Flash when the replacement is configured. This configuration and fake-server tests do not establish that a real provider account, key, model entitlement, or live endpoint works.
 
 ## Keycloak token
 
@@ -200,4 +200,4 @@ Review the generated JSON, run the path check above, then keep the exported file
 
 ## Add a provider
 
-`OpenAiCompatibleLlmGateway` routes requests for the configured OpenAI-compatible providers, while `ProviderRouter` selects the gateway from the version's provider id. Add provider metadata and models under `m1.llm.providers` in `application.yml`; keep only the environment-variable name there, never the key. Confirm the provider's endpoint compatibility and tool support before enabling it. The local fake-server tests verify request routing and secret handling, not live provider availability or account entitlements.
+`OpenAiCompatibleLlmGateway` routes requests for the configured OpenAI-compatible providers, while `ProviderRouter` selects the gateway from the version's provider id. Add provider metadata and models under `m1.llm.providers` in `application.properties`; keep only the environment-variable name there, never the key. Confirm the provider's endpoint compatibility and tool support before enabling it. The local fake-server tests verify request routing and secret handling, not live provider availability or account entitlements.
