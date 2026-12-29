@@ -1,4 +1,38 @@
 services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3
+    command: ["start-dev", "--import-realm"]
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8181}:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin-change-me}
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8181}
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+      - ./Infrastructure/keycloak/realm-ai-lab.json:/opt/keycloak/data/import/realm-ai-lab.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000'"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    restart: unless-stopped
+
+  eureka:
+    build:
+      context: ./Backend/Eureka
+    ports:
+      - "127.0.0.1:${EUREKA_PORT:-8762}:8761"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8761/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    restart: unless-stopped
+
   rabbitmq:
     image: rabbitmq:4-management
     ports:
@@ -33,8 +67,10 @@ services:
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-m1user}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-m1localpassword}
-      EUREKA_ENABLED: "false"
-      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/ai-lab}
+      EUREKA_ENABLED: "true"
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:${KEYCLOAK_PORT:-8181}/realms/ai-lab}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/ai-lab/protocol/openid-connect/certs
       TOOLS_SERVICE_URL: ${TOOLS_SERVICE_URL:-http://localhost:8082}
       M1_DEMO_SEED: ${M1_DEMO_SEED:-false}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -47,6 +83,10 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
+      eureka:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8081/actuator/health"]
       interval: 30s
@@ -56,5 +96,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  keycloak-data:
   rabbitmq-data:
   m1-data:

@@ -14,7 +14,7 @@ $env:M1_DEMO_SEED = "true"
 
 ### Run M1 with Docker
 
-From the repository root, copy `.env.example` to `.env` if you want to customize the local defaults, then start RabbitMQ and M1:
+From the repository root, copy `.env.example` to `.env` if you want to customize the local defaults, then start the M1, RabbitMQ, Keycloak, and Eureka containers:
 
 ```powershell
 Copy-Item .env.example .env
@@ -23,7 +23,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-M1 is available at `http://localhost:8081`, its health check at `http://localhost:8081/actuator/health`, and RabbitMQ Management at `http://localhost:15672` (`m1user` / `m1localpassword` by default). The dedicated RabbitMQ account is needed because RabbitMQ restricts `guest` to local connections from inside its own container. Create an agent with the dev profile to publish an event:
+M1 is available at `http://localhost:8081`, Keycloak at `http://localhost:8181`, Eureka at `http://localhost:8762`, and RabbitMQ Management at `http://localhost:15673` (`m1user` / `m1localpassword` by default). The Compose host ports for Keycloak and Eureka avoid their usual local ports; inside the Compose network, applications use `keycloak:8080` and `eureka:8761`. M1 runs with the `dev` profile by default; its simulated identity is not Keycloak authentication. The dedicated RabbitMQ account is needed because RabbitMQ restricts `guest` to local connections from inside its own container. Create an agent with the dev profile to publish an event:
 
 ```powershell
 $agent = Invoke-RestMethod http://localhost:8081/api/agents -Method Post `
@@ -33,9 +33,9 @@ $agent.id
 
 $auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('m1user:m1localpassword'))
 $headers = @{ Authorization = "Basic $auth" }
-Invoke-RestMethod http://localhost:15672/api/queues/%2F/m1.agent-events.audit `
+Invoke-RestMethod http://localhost:15673/api/queues/%2F/m1.agent-events.audit `
   -Headers $headers
-$messages = Invoke-RestMethod http://localhost:15672/api/queues/%2F/m1.agent-events.audit/get `
+$messages = Invoke-RestMethod http://localhost:15673/api/queues/%2F/m1.agent-events.audit/get `
   -Method Post -Headers $headers -ContentType 'application/json' `
   -Body '{"count":5,"ackmode":"ack_requeue_true","encoding":"auto","truncate":50000}'
 $messages | Select-Object routing_key, payload
@@ -45,7 +45,7 @@ In RabbitMQ Management, inspect the `agent.events` exchange and the `m1.agent-ev
 
 To verify that a broker outage does not fail agent creation, stop only RabbitMQ, create another agent using the same POST command, and confirm the request returns normally. M1 logs a RabbitMQ delivery error and retains the outbox event for retry. Restart the broker with `docker compose start rabbitmq`; the dispatcher will retry it.
 
-Troubleshooting: use `docker compose logs m1-agent-service rabbitmq`; wait for both services to be `healthy` in `docker compose ps`; check that ports 8081, 5672, and 15672 are available. To remove the containers and reset both named volumes (this deletes the M1 database and RabbitMQ data), run `docker compose down -v`.
+Troubleshooting: use `docker compose logs m1-agent-service rabbitmq keycloak eureka`; wait for all four services to be `healthy` in `docker compose ps`; check that host ports 8081, 5673, 15673, 8181, and 8762 are available. To remove the containers and reset their named volumes (this deletes the M1 database, RabbitMQ data, and Keycloak realm state), run `docker compose down -v`.
 
 Production uses a stateless Keycloak JWT resource server. Configure `KEYCLOAK_ISSUER_URI` to the realm issuer and set provider keys in the host/container environment before starting the service. Keys are read from the environment for provider calls; never add a key to source files, application YAML, HTTP examples, logs, or container images.
 
@@ -55,7 +55,7 @@ Production uses a stateless Keycloak JWT resource server. Configure `KEYCLOAK_IS
 | `GEMINI_API_KEY` | unset | Google Gemini OpenAI-compatible endpoint (catalog default: Gemini 3.6 Flash) |
 | `GROQ_API_KEY` | unset | Groq OpenAI-compatible endpoint |
 | `OPENROUTER_API_KEY` | unset | OpenRouter OpenAI-compatible endpoint |
-| `KEYCLOAK_ISSUER_URI` | `http://localhost:8180/realms/ai-lab` | JWT issuer |
+| `KEYCLOAK_ISSUER_URI` | `http://localhost:8180/realms/ai-lab` | JWT issuer for non-Compose local runs |
 | `RABBITMQ_HOST` | `localhost` | RabbitMQ host |
 | `RABBITMQ_PORT` | `5672` | RabbitMQ port |
 | `RABBITMQ_USERNAME` | `guest` | RabbitMQ username |
