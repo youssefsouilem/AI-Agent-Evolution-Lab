@@ -1,6 +1,9 @@
 server:
   port: 8081
 
+welcome:
+  message: Welcome to M1 - Agents
+
 spring:
   application:
     name: agent-service
@@ -15,10 +18,11 @@ spring:
   profiles:
     default: dev
   config:
-    import: "optional:configserver:,optional:file:.env[.properties],optional:file:./m1-agent-service/.env[.properties],optional:file:../.env[.properties]"
+    # Config Server (port 8888). "optional" : s'il est arrêté, M1 démarre quand même avec les valeurs de ce fichier
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888},optional:file:.env[.properties],optional:file:./m1-agent-service/.env[.properties],optional:file:../.env[.properties]"
   cloud:
     config:
-      enabled: false
+      enabled: true
       import-check:
         enabled: false
     openfeign:
@@ -75,7 +79,8 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # refresh : relit le Config Server sans redémarrer M1 (POST /actuator/refresh, rôle ADMIN)
+        include: health,info,refresh
   health:
     rabbit:
       enabled: false

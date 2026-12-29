@@ -36,7 +36,7 @@ services:
       DB_URL: jdbc:mysql://m3-mysql:3306/m3_mission_db
       DB_USERNAME: m3
       DB_PASSWORD: ${M3_DB_PASSWORD}
-      CONFIG_CLIENT_ENABLED: ${M3_CONFIG_CLIENT_ENABLED:-false}
+      CONFIG_CLIENT_ENABLED: ${M3_CONFIG_CLIENT_ENABLED:-true}
       CONFIG_SERVER_URL: ${M3_CONFIG_SERVER_URL:-http://host.docker.internal:8888}
       CONFIG_PROFILE: ${M3_CONFIG_PROFILE:-default}
       CONFIG_LABEL: ${M3_CONFIG_LABEL:-main}
