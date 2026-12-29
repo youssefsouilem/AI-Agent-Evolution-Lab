@@ -379,6 +379,8 @@ export default function MissionEditor({ mode }) {
         edges: confirmed.edges,
         versions,
         chatHistory: messages,
+        // Le serveur vient de valider ce workflow pour cet objectif : sans cela, Run reste bloqué jusqu'au rechargement
+        workflowObjective: mission.description,
         workflowNeedsSave: false,
         workflowNotice: ''
       });

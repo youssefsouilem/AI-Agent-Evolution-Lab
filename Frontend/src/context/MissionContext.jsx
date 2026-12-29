@@ -223,7 +223,8 @@ export function MissionProvider({ children }) {
             );
             Object.assign(
               mission,
-              fromWorkflowResponse(persisted, initialWorkflow)
+              fromWorkflowResponse(persisted, initialWorkflow),
+              { workflowObjective: mission.description }
             );
           } catch (err) {
             mission.workflowNeedsSave = true;
