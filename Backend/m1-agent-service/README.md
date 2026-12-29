@@ -14,16 +14,40 @@ $env:M1_DEMO_SEED = "true"
 
 ### Run M1 with Docker
 
-From the repository root, copy `.env.example` to `.env` if you want to customize the local defaults, then start the M1, RabbitMQ, Keycloak, and Eureka containers:
+From the repository root, copy `.env.example` to `.env` if you want to customize local settings. Start M1 with the shared infrastructure and the existing Eureka/Gateway Compose files:
 
 ```powershell
 Copy-Item .env.example .env
-docker compose config
-docker compose up --build -d
-docker compose ps
+docker compose --env-file .env -p ai-agent-evolution-lab `
+  -f Infrastructure/compose.infra.yml `
+  -f Infrastructure/compose.m5.yml `
+  -f Infrastructure/compose.gateway.yml `
+  -f Infrastructure/compose.m1.yml config --quiet
+docker compose --env-file .env -p ai-agent-evolution-lab `
+  -f Infrastructure/compose.infra.yml `
+  -f Infrastructure/compose.m5.yml `
+  -f Infrastructure/compose.gateway.yml `
+  -f Infrastructure/compose.m1.yml up --build -d
+docker compose --env-file .env -p ai-agent-evolution-lab `
+  -f Infrastructure/compose.infra.yml `
+  -f Infrastructure/compose.m5.yml `
+  -f Infrastructure/compose.gateway.yml `
+  -f Infrastructure/compose.m1.yml ps
 ```
 
-M1 is available at `http://localhost:8081`, Keycloak at `http://localhost:8181`, Eureka at `http://localhost:8762`, and RabbitMQ Management at `http://localhost:15673` (`m1user` / `m1localpassword` by default). The Compose host ports for Keycloak and Eureka avoid their usual local ports; inside the Compose network, applications use `keycloak:8080` and `eureka:8761`. M1 runs with the `dev` profile by default; its simulated identity is not Keycloak authentication. The dedicated RabbitMQ account is needed because RabbitMQ restricts `guest` to local connections from inside its own container. Create an agent with the dev profile to publish an event:
+This stack reuses the existing Eureka server and API Gateway; `compose.m1.yml` defines only M1. M1 is at `http://localhost:8081`, Keycloak at `http://localhost:8180`, Eureka at `http://localhost:8761`, the Gateway at `http://localhost:8089`, and RabbitMQ Management at `http://localhost:15672` (`guest` / `guest` by default). M1 uses the Keycloak-backed `prod` profile by default. To run the local RabbitMQ event smoke test below with simulated identity, start only M1 with the `dev` profile:
+
+```powershell
+$env:M1_SPRING_PROFILES_ACTIVE = "dev"
+docker compose --env-file .env -p ai-agent-evolution-lab `
+  -f Infrastructure/compose.infra.yml `
+  -f Infrastructure/compose.m5.yml `
+  -f Infrastructure/compose.gateway.yml `
+  -f Infrastructure/compose.m1.yml up --build -d m1-agent-service
+Remove-Item Env:M1_SPRING_PROFILES_ACTIVE
+```
+
+Dev identity simulation is not Keycloak authentication.
 
 ```powershell
 $agent = Invoke-RestMethod http://localhost:8081/api/agents -Method Post `
@@ -31,21 +55,21 @@ $agent = Invoke-RestMethod http://localhost:8081/api/agents -Method Post `
   -Body '{"name":"Docker RabbitMQ test","description":"M1 event test"}'
 $agent.id
 
-$auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('m1user:m1localpassword'))
+$auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('guest:guest'))
 $headers = @{ Authorization = "Basic $auth" }
-Invoke-RestMethod http://localhost:15673/api/queues/%2F/m1.agent-events.audit `
+Invoke-RestMethod http://localhost:15672/api/queues/%2F/m1.agent-events.audit `
   -Headers $headers
-$messages = Invoke-RestMethod http://localhost:15673/api/queues/%2F/m1.agent-events.audit/get `
+$messages = Invoke-RestMethod http://localhost:15672/api/queues/%2F/m1.agent-events.audit/get `
   -Method Post -Headers $headers -ContentType 'application/json' `
   -Body '{"count":5,"ackmode":"ack_requeue_true","encoding":"auto","truncate":50000}'
 $messages | Select-Object routing_key, payload
 ```
 
-In RabbitMQ Management, inspect the `agent.events` exchange and the `m1.agent-events.audit` queue. The audit queue retains the event until a consumer acknowledges it. M1 uses embedded file-backed H2, not a database server; the `m1-data` named volume persists its database. `rabbitmq-data` persists RabbitMQ data.
+In RabbitMQ Management, inspect the `agent.events` exchange and the `m1.agent-events.audit` queue. The audit queue retains the event until a consumer acknowledges it. M1 uses embedded file-backed H2, not a database server; the `m1-data` named volume persists its database. The shared `rabbitmq_data` volume persists RabbitMQ data.
 
-To verify that a broker outage does not fail agent creation, stop only RabbitMQ, create another agent using the same POST command, and confirm the request returns normally. M1 logs a RabbitMQ delivery error and retains the outbox event for retry. Restart the broker with `docker compose start rabbitmq`; the dispatcher will retry it.
+To verify that a broker outage does not fail agent creation, stop only RabbitMQ using the same Compose file list with `stop rabbitmq`, create another agent using the same POST command, and confirm the request returns normally. M1 logs a RabbitMQ delivery error and retains the outbox event for retry. Restart RabbitMQ with the same file list and `start rabbitmq`; the dispatcher will retry it.
 
-Troubleshooting: use `docker compose logs m1-agent-service rabbitmq keycloak eureka`; wait for all four services to be `healthy` in `docker compose ps`; check that host ports 8081, 5673, 15673, 8181, and 8762 are available. To remove the containers and reset their named volumes (this deletes the M1 database, RabbitMQ data, and Keycloak realm state), run `docker compose down -v`.
+Troubleshooting: use the same Compose file list with `logs m1-agent-service rabbitmq keycloak eureka-server`; wait for M1, RabbitMQ, Keycloak, and Eureka to be healthy or running in `ps`; check that the required host ports are available. To stop the stack without deleting data, use the same file list with `down`. Avoid `down -v` unless you intend to delete the M1 database, RabbitMQ data, and Keycloak realm state.
 
 Production uses a stateless Keycloak JWT resource server. Configure `KEYCLOAK_ISSUER_URI` to the realm issuer and set provider keys in the host/container environment before starting the service. Keys are read from the environment for provider calls; never add a key to source files, application YAML, HTTP examples, logs, or container images.
 

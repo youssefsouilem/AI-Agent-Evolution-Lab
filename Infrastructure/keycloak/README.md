@@ -1,9 +1,9 @@
 # Import the local `ai-lab` realm
 
-1. To run the shared local stack, start Keycloak from the repository root with `docker compose up -d keycloak`; it is available at `http://localhost:8181`. Alternatively, start it from `Infrastructure/docker-compose.yml` or use another local Keycloak.
+1. Start Keycloak from `Infrastructure/docker-compose.yml` (or use an existing local Keycloak).
 2. In the administration console, select **Create realm**, choose **Browse**, and import `realm-ai-lab.json`. When using the compose service, start with `--import-realm`; its mounted realm file is imported automatically.
 3. Use realm `ai-lab`. Sample users `alice` and `root` have temporary passwords `alice-temp-change-me` and `root-temp-change-me`; Keycloak requires changing them at first login. Alice has role `user`; root has `admin` and `user`.
-4. Configure each service's `KEYCLOAK_ISSUER_URI` to the issuer URL that appears in tokens. The root Compose setup uses `http://localhost:8181/realms/ai-lab`; the separate Infrastructure Compose setup uses `http://localhost:8180/realms/ai-lab`.
+4. Configure M1's `KEYCLOAK_ISSUER_URI` to the issuer URL that appears in tokens. For local host access the default is `http://localhost:8180/realms/ai-lab`.
 
 The compose bootstrap administrator is `admin` / `admin-change-me`; it is a local-only bootstrap value and must be replaced for any persistent or shared deployment.
 

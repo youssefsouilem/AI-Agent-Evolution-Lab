@@ -75,16 +75,13 @@ and supervise AI agents.
  
 | Component | Port(s) | Purpose |
 |---|---|---|
-| Keycloak | 8181 (host; configurable) | Authentication, Users / Admin roles |
-| Eureka | 8762 (host; configurable; internal 8761) | Service discovery |
-| RabbitMQ | 5673 (host AMQP), 15673 (host management UI) | Event transport to M7 |
+| Keycloak | 8180 | Authentication, Users / Admin roles |
+| RabbitMQ | 5672 (broker), 15672 (management UI) | Event transport to M7 |
 | MySQL | 3306 | Databases of M2, M3, M4 |
 | PostgreSQL | 5432 | Database of M5 |
 | MongoDB | 27017 | Event store of M7 |
 
-The root `docker-compose.yml` starts M1, RabbitMQ, Keycloak, and Eureka together. Copy `.env.example` to `.env`, then run `docker compose up --build -d` from the repository root. Open Keycloak at `http://localhost:8181`, Eureka at `http://localhost:8762`, RabbitMQ Management at `http://localhost:15673`, and M1 at `http://localhost:8081`. The Keycloak bootstrap account defaults to `admin` / `admin-change-me`; replace it for shared use. Host ports can be changed in `.env`; container-to-container traffic uses service names and internal ports (for example `eureka:8761` and `rabbitmq:5672`). Host port defaults avoid the standard local RabbitMQ, Keycloak, and Eureka ports. Stop any IntelliJ-run M1 before starting the Compose M1 container on host port 8081.
-
-For local development, RabbitMQ port `5673` is AMQP and is not a browser page. The API Gateway listens at `http://localhost:8089`; use `http://localhost:8089/swagger-ui.html` for its public Swagger UI. A `401` on the gateway root or protected API routes without a Keycloak bearer token is expected; for unauthenticated M1 development requests use `http://localhost:8081` with M1's `dev` profile.
+For containerized M1 setup, use the M1-specific `Infrastructure/compose.m1.yml` together with the shared infrastructure and existing Eureka/Gateway Compose files. See `Backend/m1-agent-service/README.md` for the exact command and authentication details.
  
 
 
