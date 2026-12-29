@@ -51,6 +51,12 @@
             <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
         </dependency>
 
+        <!-- Atelier Config Server : M2 lit sa configuration centralisée au démarrage -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-config</artifactId>
+        </dependency>
+
         <!-- OpenFeign : appels REST déclaratifs vers les autres microservices (M2 -> M1) -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>
