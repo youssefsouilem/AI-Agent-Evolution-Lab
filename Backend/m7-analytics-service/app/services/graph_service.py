@@ -1,7 +1,5 @@
 import hashlib
 
-from sqlalchemy import delete, select
-
 from app.entities.models import AuditEvent, KnowledgeEdge, KnowledgeNode
 from app.exceptions.handlers import AppError
 from app.repositories.analytics_repository import AnalyticsRepository
@@ -58,7 +56,7 @@ class GraphService:
     def read(self, owner):
         nodes = self.repo.nodes(owner)
         allowed = {node.id for node in nodes}
-        visible_events = None if owner is None else set(self.db.scalars(select(AuditEvent.id).where(AuditEvent.owner_id == owner)))
+        visible_events = None if owner is None else set(self.db.ids(AuditEvent, {'owner_id': owner}))
         edges = [edge for edge in self.repo.edges() if edge.source in allowed and edge.target in allowed
                  and (visible_events is None or edge.evidence_id in visible_events)]
         return {
@@ -83,7 +81,7 @@ class GraphService:
         return edge.id
 
     def rebuild(self):
-        self.db.execute(delete(KnowledgeEdge).where(KnowledgeEdge.provenance == 'event'))
-        for event in self.db.scalars(select(AuditEvent).order_by(AuditEvent.received_at)):
+        self.db.delete_many(KnowledgeEdge, {'provenance': 'event'})
+        for event in self.db.find(AuditEvent, sort=[('received_at', 1)]):
             self.project(event)
         self.db.flush()

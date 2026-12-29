@@ -1,8 +1,8 @@
 param([int]$Port = 8087)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
-# Base locale réelle pour apprendre sans configurer MySQL. Aucune donnée fictive injectée.
-$env:DATABASE_URL = 'sqlite+pysqlite:///./data/m7-local.db'
+# MongoDB local (service Windows ou Docker, port 27017). Aucune donnée fictive injectée.
+$env:MONGODB_URI = 'mongodb://localhost:27017'
 $env:AUTH_MODE = 'dev'
 $env:EUREKA_ENABLED = 'false'
 # En local : en-têtes X-Dev-User et X-Dev-Role ; ne pas utiliser ce mode en production.
