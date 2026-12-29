@@ -32,6 +32,7 @@ public class SecurityConfig {
         });
         return http.authorizeHttpRequests(auth -> auth
             .requestMatchers("/error", "/actuator/health", "/actuator/health/**").permitAll()
+            .requestMatchers(HttpMethod.GET, "/welcome").permitAll()
             .requestMatchers("/actuator/**").hasRole("ADMIN")
             .requestMatchers(HttpMethod.PUT, "/api/orchestration-settings").hasRole("ADMIN")
             .requestMatchers("/api/admin/**").hasRole("ADMIN")

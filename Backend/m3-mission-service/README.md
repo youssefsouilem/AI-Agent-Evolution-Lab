@@ -85,9 +85,9 @@ Références : [compatibilité Spring Cloud](https://spring.io/projects/spring-c
 
 ## Config Client : préparation au serveur commun
 
-La dépendance `spring-cloud-starter-config` est gérée par le BOM Spring Cloud existant. Aucun Config Server n'est créé dans M3 : le serveur et son dépôt Git sont communs à l'équipe.
+La dépendance `spring-cloud-starter-config` est gérée par le BOM Spring Cloud existant. Aucun Config Server n'est créé dans M3 : le serveur est commun à l'équipe (`Backend/config-server`, voir `Documentation/Config-Server.md`).
 
-Le client est désactivé par défaut (`CONFIG_CLIENT_ENABLED=false`). Les propriétés locales et l'import facultatif `application-local.properties` sont conservés. Pour joindre le Config Server depuis IntelliJ, ajouter à la configuration de lancement :
+Le client est activé par défaut (`CONFIG_CLIENT_ENABLED=true` ; mettre `false` pour l'arrêter). Les propriétés locales et l'import facultatif `application-local.properties` sont conservés. Pour joindre le Config Server depuis IntelliJ, ajouter à la configuration de lancement :
 
 ```text
 CONFIG_CLIENT_ENABLED=true
@@ -100,7 +100,7 @@ Le port 8888 et la branche `main` sont des valeurs proposées, à confirmer avec
 
 La requête de configuration attendue est `/m3-mission-service/default/main`. Le fichier `Infrastructure/config-repository/m3-mission-service.properties` est un exemple à copier dans le dépôt Git réellement servi par le Config Server. Sa présence dans ce projet ne crée ni serveur ni dépôt distant automatiquement. Les secrets restent dans les variables d'environnement ou le coffre-fort de l'équipe.
 
-L'import `optional:configserver:` autorise le démarrage avec les propriétés locales si le serveur est indisponible. Pour un environnement exigeant la configuration distante, utiliser `SPRING_CONFIG_IMPORT=configserver:http://ADRESSE:8888` (sans `optional:`), avec le client activé. La configuration distante est lue au démarrage ; ces ajouts ne mettent pas en place de rafraîchissement dynamique ni Spring Cloud Bus.
+L'import `optional:configserver:` autorise le démarrage avec les propriétés locales si le serveur est indisponible. Pour un environnement exigeant la configuration distante, utiliser `SPRING_CONFIG_IMPORT=configserver:http://ADRESSE:8888` (sans `optional:`), avec le client activé. La configuration distante est lue au démarrage, puis à chaque `POST /actuator/refresh` (rôle ADMIN).
 
 Référence : [Spring Cloud Config Client](https://docs.spring.io/spring-cloud-config/reference/client.html).
 
