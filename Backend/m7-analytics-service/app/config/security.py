@@ -27,7 +27,7 @@ def current_user(request: Request, x_dev_user: str | None = Header(default=None)
         if scheme.lower() != 'bearer' or not token or len(token) > 20000:
             raise AppError(401, 'Authentification requise', 'Un jeton Keycloak valide est requis.')
         try:
-            signing_key = key_client(settings.keycloak_issuer).get_signing_key_from_jwt(token)
+            signing_key = key_client(settings.keycloak_jwks_url or certs_url(settings.keycloak_issuer)).get_signing_key_from_jwt(token)
             claims = jwt.decode(token, signing_key.key, algorithms=['RS256'],
                                 issuer=settings.keycloak_issuer, audience=settings.keycloak_audience,
                                 options={'require': ['exp', 'iat', 'iss', 'sub']})
@@ -52,9 +52,13 @@ def current_user(request: Request, x_dev_user: str | None = Header(default=None)
     return Principal(x_dev_user, x_dev_role == 'ADMIN')
 
 
+def certs_url(issuer):
+    return issuer.rstrip('/') + '/protocol/openid-connect/certs'
+
+
 @lru_cache(maxsize=4)
-def key_client(issuer):
-    return PyJWKClient(issuer.rstrip('/') + '/protocol/openid-connect/certs', timeout=5,
+def key_client(url):
+    return PyJWKClient(url, timeout=5,
                        cache_keys=True, lifespan=300)
 
 

@@ -261,7 +261,7 @@ public class StudyService {
         trials.failRunning(id);
         Study fresh = studies.findById(id).orElse(s);
         bestService.compute(fresh, false);            // on garde le meilleur résultat, sans confirmation finale
-        outbox.add("OPTIMIZATION_CANCELLED", Map.of("studyId", id));
+        outbox.add("OPTIMIZATION_CANCELLED", Map.of("studyId", id, "agentId", s.agentId, "userId", s.ownerId));
         return new StudyStatusResponse(id, CANCELLED);
     }
 
