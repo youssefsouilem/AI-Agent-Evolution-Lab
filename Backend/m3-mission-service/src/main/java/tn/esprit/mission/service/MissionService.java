@@ -25,6 +25,7 @@ public class MissionService {
     private final MissionExecutionRepository executions;
     private final MissionProducer missionProducer;
     private final boolean notificationsEnabled;
+    private final MissionEventPublisher eventPublisher;
 
     public MissionService(
         MissionRepository missions,
@@ -33,7 +34,8 @@ public class MissionService {
         MissionParticipantRepository participants,
         MissionExecutionRepository executions,
         MissionProducer missionProducer,
-        @Value("${notifications.enabled:false}") boolean notificationsEnabled
+        @Value("${notifications.enabled:false}") boolean notificationsEnabled,
+        MissionEventPublisher eventPublisher
     ) {
         this.missions = missions;
         this.steps = steps;
@@ -42,6 +44,7 @@ public class MissionService {
         this.executions = executions;
         this.missionProducer = missionProducer;
         this.notificationsEnabled = notificationsEnabled;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -53,9 +56,25 @@ public class MissionService {
         Mission mission = new Mission();
         apply(mission, request);
         Mission savedMission = missions.save(mission);
+        eventPublisher.enqueueCreated(savedMission);
         String message = "Nouvelle mission disponible : " + savedMission.getName();
         if (notificationsEnabled) {
-            missionProducer.envoyerNotification(message);
+            Runnable notify = () -> {
+                try {
+                    missionProducer.envoyerNotification(message);
+                } catch (org.springframework.amqp.AmqpException unavailable) {
+                    org.slf4j.LoggerFactory.getLogger(MissionService.class)
+                        .warn("Notification texte indisponible; l'événement structuré reste dans l'outbox.");
+                }
+            };
+            if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override public void afterCommit() { notify.run(); }
+                    });
+            } else {
+                notify.run();
+            }
         }
         return savedMission;
     }

@@ -59,6 +59,9 @@ class EventService:
             if (existing.payload != payload or existing.type != message.type or existing.source != message.source
                     or existing.owner_id != message.ownerId or existing.correlation_id != message.correlationId):
                 raise AppError(409, 'Identifiant réutilisé', 'Cet identifiant est déjà associé à un autre événement.')
+            # MongoDB writes are immediate: a retry also repairs an interrupted graph projection.
+            GraphService(self.db).project(existing)
+            self.db.flush()
             return existing, False
         if message.type == 'BATTLE_EVALUATED':
             prior = self.db.first(BattleResult, {'run_id': payload['runId']})

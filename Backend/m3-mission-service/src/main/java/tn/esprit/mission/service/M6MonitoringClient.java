@@ -14,6 +14,7 @@ import tn.esprit.mission.enums.ExecutionStatus;
 import tn.esprit.mission.enums.NodeType;
 import tn.esprit.mission.exception.MonitoringContractException;
 import tn.esprit.mission.exception.MonitoringUnavailableException;
+import tn.esprit.mission.exception.ResourceNotFoundException;
 import tn.esprit.mission.repository.*;
 
 @Component
@@ -22,18 +23,24 @@ public class M6MonitoringClient {
     private final MissionExecutionRepository executions;
     private final MissionStepExecutionRepository stepExecutions;
     private final MissionStepRepository steps;
+    private final MissionRepository missions;
 
     public M6MonitoringClient(M6Client client, MissionExecutionRepository executions,
-        MissionStepExecutionRepository stepExecutions, MissionStepRepository steps) {
+        MissionStepExecutionRepository stepExecutions, MissionStepRepository steps, MissionRepository missions) {
         this.client = client;
         this.executions = executions;
         this.stepExecutions = stepExecutions;
         this.steps = steps;
+        this.missions = missions;
     }
 
     public M6DiagnosticResponse detect(MonitoringMetricsRequest metrics) {
         var execution = executions.findById(metrics.executionId()).orElseThrow(() ->
-            new MonitoringContractException("Exécution M3 introuvable pour le contrôle M6."));
+            new ResourceNotFoundException("Exécution M3 introuvable pour le contrôle M6."));
+        // Le contrôle externe respecte les mêmes droits que la lecture de la mission.
+        var mission = missions.findById(execution.getMissionId()).orElseThrow(() ->
+            new ResourceNotFoundException("Mission M3 introuvable pour le contrôle M6."));
+        MissionAccess.check(mission);
         if (!"MEASURED".equals(execution.getMetricsSource()) ||
             execution.getStatus() != ExecutionStatus.COMPLETED && execution.getStatus() != ExecutionStatus.FAILED) {
             throw new MonitoringContractException("M6 nécessite une exécution réelle terminée ou échouée.");

@@ -12,8 +12,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import tn.esprit.mission.client.M6Client;
 import tn.esprit.mission.dto.*;
 import tn.esprit.mission.entity.*;
@@ -27,13 +32,17 @@ class M6MonitoringClientTest {
     MissionExecutionRepository executions = mock(MissionExecutionRepository.class);
     MissionStepExecutionRepository runs = mock(MissionStepExecutionRepository.class);
     MissionStepRepository steps = mock(MissionStepRepository.class);
-    M6MonitoringClient client = new M6MonitoringClient(api, executions, runs, steps);
+    MissionRepository missions = mock(MissionRepository.class);
+    M6MonitoringClient client = new M6MonitoringClient(api, executions, runs, steps, missions);
     MonitoringMetricsRequest metrics = new MonitoringMetricsRequest(31L, 999999L, 999999L, 10, "COMPLETED");
     MissionExecution execution = new MissionExecution();
     MissionStep step = new MissionStep();
     MissionStepExecution run = new MissionStepExecution();
 
     @BeforeEach void prepare() {
+        execution.setMissionId(42L);
+        var mission = new Mission(); mission.setId(42L); mission.setOwnerId("alice");
+        when(missions.findById(42L)).thenReturn(Optional.of(mission));
         execution.setId(31L); execution.setMetricsSource("MEASURED"); execution.setStatus(ExecutionStatus.COMPLETED);
         when(executions.findById(31L)).thenReturn(Optional.of(execution));
         step.setId(8L); step.setNodeType(NodeType.AGENT); step.setAgentId("5"); step.setAgentVersionId("51");
@@ -43,6 +52,35 @@ class M6MonitoringClientTest {
         run.setTokensUsed(850L); run.setAttemptNumber(2);
         when(runs.findByMissionExecutionId(31L)).thenReturn(List.of(run));
         when(api.check(any())).thenReturn(new M6CheckResponse(1L,31L,5L,51L,false,"NONE","NONE",false,"RULE"));
+    }
+
+    @AfterEach void clearAuthentication() { SecurityContextHolder.clearContext(); }
+
+    void authenticate(String subject, String role) {
+        var jwt = Jwt.withTokenValue("test").header("alg", "RS256").subject(subject).build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,
+            List.of(new SimpleGrantedAuthority("ROLE_" + role))));
+    }
+
+    @Test void ownerAndAdministratorCanRequestMonitoring() {
+        authenticate("alice", "USER"); assertFalse(client.detect(metrics).blocking());
+        authenticate("administrator", "ADMIN"); assertFalse(client.detect(metrics).blocking());
+        verify(api, times(2)).check(any());
+    }
+
+    @Test void anotherUserCannotTriggerRemoteMonitoring() {
+        authenticate("bob", "USER");
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> client.detect(metrics));
+        verifyNoInteractions(api, runs, steps);
+    }
+
+    @Test void missingExecutionOrMissionIsNotADownstreamFailure() {
+        when(executions.findById(31L)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> client.detect(metrics));
+        when(executions.findById(31L)).thenReturn(Optional.of(execution));
+        when(missions.findById(42L)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> client.detect(metrics));
+        verifyNoInteractions(api);
     }
 
     @Test void mapsActualDatabaseMetricsAndNormalSeverityWithoutTrustingBrowserTotals() {

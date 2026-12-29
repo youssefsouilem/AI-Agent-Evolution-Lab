@@ -36,7 +36,8 @@ class MissionEventPublisherTest {
       mock(PlatformTransactionManager.class),
       true,
       "mission.events",
-      "mission.lifecycle"
+      "mission.lifecycle",
+      mock(tn.esprit.mission.repository.MissionRepository.class)
     );
     event = new MissionEventOutbox();
     event.id = "stable-id";
@@ -138,5 +139,23 @@ class MissionEventPublisherTest {
     assertTrue(body.get("tokensUsed").isNull());
     assertFalse(capture.getValue().payload.contains("private-content"));
     assertEquals(capture.getValue().id, body.get("eventId").asText());
+  }
+
+  @Test
+  void creationEnvelopeContainsStableIdentityOwnerAndCorrelationWithoutObjective() throws Exception {
+    var mission = new Mission();
+    mission.setId(42L); mission.setOwnerId("alice"); mission.setName("Validation RabbitMQ");
+    mission.setObjective("private objective");
+    publisher.enqueueCreated(mission);
+    var capture = org.mockito.ArgumentCaptor.forClass(MissionEventOutbox.class);
+    verify(outbox).save(capture.capture());
+    var body = new ObjectMapper().readTree(capture.getValue().payload);
+    assertEquals("MISSION_CREATED", body.get("type").asText());
+    assertEquals("M3", body.get("source").asText());
+    assertEquals("alice", body.get("ownerId").asText());
+    assertEquals("mission:42", body.get("correlationId").asText());
+    assertEquals(42L, body.get("payload").get("missionId").asLong());
+    assertEquals(capture.getValue().id, body.get("eventId").asText());
+    assertFalse(capture.getValue().payload.contains("private objective"));
   }
 }

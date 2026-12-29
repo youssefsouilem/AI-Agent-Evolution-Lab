@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     rabbitmq_agent_exchange: str = 'agent.events'
     rabbitmq_agent_queue: str = 'm7.agent.events'
     rabbitmq_agent_routing_key: str = 'agent.#'
+    rabbitmq_mission_exchange: str = 'mission.events'
+    rabbitmq_mission_queue: str = 'm7.mission.events'
+    rabbitmq_mission_routing_key: str = 'mission.#'
     # M5 publie dans l'exchange topic `m5.events` (cle = type d'evenement) : M7 cree aussi sa propre file.
     rabbitmq_optimization_exchange: str = 'm5.events'
     rabbitmq_optimization_queue: str = 'm7.optimization.events'
@@ -48,11 +51,7 @@ class Settings(BaseSettings):
     collection_interval_seconds: int = 60
     service_client_id: str = ''
     service_client_secret: SecretStr = SecretStr('')
-    rabbitmq_enabled: bool = False
-    rabbitmq_host: str = 'localhost'
-    rabbitmq_port: int = 5672
     rabbitmq_username: str = 'guest'
-    rabbitmq_password: SecretStr = SecretStr('guest')
     rabbitmq_exchange: str = 'm6.events'
     rabbitmq_queue: str = 'm7.anomalies'
     rabbitmq_dead_letter_exchange: str = 'm6.events.dlx'

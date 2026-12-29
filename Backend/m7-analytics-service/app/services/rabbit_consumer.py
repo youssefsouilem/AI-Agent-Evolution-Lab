@@ -1,25 +1,21 @@
-"""Communication asynchrone M4 -> M7, M1 -> M7, M2 -> M7 et M5 -> M7 : M7 ecoute RabbitMQ et range chaque evenement dans MongoDB.
-
-M1 : M7 cree sa propre file liee a l'exchange `agent.events` de M1 (cles agent.#). M1 n'est pas modifie.
-M2 : meme principe avec l'exchange `m2.events` (outils MCP). Le message contient eventId, eventType, userId et payload.
-M5 : meme principe avec l'exchange `m5.events`. La cle de routage donne le type, le messageId donne l'eventId.
-M4 ne change pas son format : {"type": "BATTLE_EVALUATED" | "SAFETY_TEST_COMPLETED", "payload": {...}}.
-Les champs facultatifs eventId, ownerId, correlationId, occurredAt sont lus s'ils sont presents.
-La collecte REST des autres modules continue en parallele. Active avec RABBITMQ_ENABLED=true.
-"""
+"""Durable audit subscription. Acknowledge only after MongoDB persistence."""
 import json
 import logging
 import threading
+from contextlib import suppress
 from datetime import datetime, timezone
 
+import pika
 from pydantic import ValidationError
+from pymongo.errors import PyMongoError
 
 from app.dto.schemas import EventMessage
 from app.entities.models import SourceConfig
 from app.exceptions.handlers import AppError
 from app.services.event_service import EventService
 
-log = logging.getLogger('m7.rabbitmq')
+logger = logging.getLogger(__name__)
+
 
 M4_TYPES = ['BATTLE_EVALUATED', 'SAFETY_TEST_COMPLETED']
 M1_TYPES = ['AGENT_CREATED', 'AGENT_UPDATED', 'AGENT_DELETED', 'AGENT_EXECUTED', 'AGENT_EXECUTION_FAILED']
@@ -121,14 +117,14 @@ def _save(sessions, raw, convert, origin) -> bool:
             body = json.loads(body)
         message = convert(body)
         if message is None:
-            log.warning('message %s ignore : format inconnu', origin)
+            logger.warning('message %s ignore : format inconnu', origin)
             return False
         with sessions() as db:
             _, created = EventService(db).ingest(message)
             db.commit()
         return created
     except (ValueError, ValidationError, AppError) as error:
-        log.warning('message %s ignore : %s', origin, getattr(error, 'detail', None) or type(error).__name__)
+        logger.warning('message %s ignore : %s', origin, getattr(error, 'detail', None) or type(error).__name__)
         return False
 
 
@@ -175,109 +171,119 @@ def ensure_m5_source(sessions):
     _ensure_source(sessions, 'M5', M5_TYPES)
 
 
+
+
+def decode_event(body, event_type=None, event_id=None):
+    value = json.loads(body)
+    if isinstance(value, str):
+        value = json.loads(value)
+    if not isinstance(value, dict):
+        raise ValueError('Un événement doit être un objet JSON.')
+    for converted in (to_message_m1(value), to_message_m2(value),
+                      to_message_m5(value, event_type, event_id), to_message(value)):
+        if converted is not None:
+            return converted
+    # Compatibility with M3 execution outbox v1; creation uses the shared envelope.
+    if 'eventType' in value and 'type' not in value:
+        if not value.get('eventId') or not value.get('missionId'):
+            raise ValueError('Événement M3 incomplet.')
+        value = dict(eventId=value['eventId'], source='M3', type=value['eventType'],
+                     occurredAt=value.get('occurredAt'),
+                     ownerId=value.get('ownerId'),
+                     correlationId=f"mission:{value['missionId']}",
+                     payload={k: v for k, v in value.items()
+                              if k not in {'eventId', 'eventType', 'occurredAt', 'schemaVersion', 'ownerId'}})
+    return EventMessage.model_validate(value)
+
+
 class RabbitListener:
     def __init__(self, settings, sessions):
         self.settings, self.sessions = settings, sessions
-        self._stop = threading.Event()
-        self._thread = None
+        self.stopping = threading.Event()
+        self.connection = None
+        self.thread = None
+        self.connected = False
 
     def start(self):
-        for ensure, name in ((ensure_m4_source, 'M4'), (ensure_m1_source, 'M1'), (ensure_m2_source, 'M2'),
-                             (ensure_m5_source, 'M5')):
+        with self.sessions() as db:
+            source = db.first(SourceConfig, {'service': 'M3'})
+            if not source:
+                db.add(SourceConfig(service='M3', endpoint='/api/events', enabled=True,
+                                    event_types=['MISSION_CREATED', 'MISSION_COMPLETED', 'MISSION_FAILED',
+                                                 'MISSION_CANCELLED', 'MISSION_SNAPSHOT',
+                                                 'EXECUTION_SNAPSHOT', 'EXECUTION_AGENT_SNAPSHOT']))
+            elif source.enabled:
+                source.event_types = sorted(set(source.event_types) | {
+                    'MISSION_CREATED', 'MISSION_COMPLETED', 'MISSION_FAILED', 'MISSION_CANCELLED'})
+            db.commit()
+        for ensure in (ensure_m1_source, ensure_m2_source, ensure_m4_source, ensure_m5_source):
+            ensure(self.sessions)
+        self.thread = threading.Thread(target=self.run, name='m7-rabbit', daemon=True)
+        self.thread.start()
+
+    def configure(self, channel):
+        s = self.settings
+        channel.exchange_declare(exchange='m7.dead', exchange_type='fanout', durable=True)
+        channel.queue_declare(queue='m7.dead', durable=True)
+        channel.queue_bind(queue='m7.dead', exchange='m7.dead')
+        for exchange, queue, key in [
+            (s.rabbitmq_mission_exchange, s.rabbitmq_mission_queue, s.rabbitmq_mission_routing_key),
+            (s.rabbitmq_agent_exchange, s.rabbitmq_agent_queue, s.rabbitmq_agent_routing_key),
+            (s.rabbitmq_tool_exchange, s.rabbitmq_tool_queue, "#"),
+            (s.rabbitmq_optimization_exchange, s.rabbitmq_optimization_queue, "#"),
+        ]:
+            channel.exchange_declare(exchange=exchange, exchange_type='topic', durable=True)
+            # Existing M2/M5 queues were created without dead-letter arguments.
+            arguments = ({'x-dead-letter-exchange': 'm7.dead'}
+                         if queue in {s.rabbitmq_mission_queue, s.rabbitmq_agent_queue} else {})
+            channel.queue_declare(queue=queue, durable=True, arguments=arguments)
+            channel.queue_bind(queue=queue, exchange=exchange, routing_key=key)
+            channel.basic_consume(queue=queue, on_message_callback=self.receive, auto_ack=False)
+        for queue in filter(None, (q.strip() for q in s.rabbitmq_queues.split(','))):
+            channel.queue_declare(queue=queue, durable=True)
+            channel.basic_consume(queue=queue, on_message_callback=self.receive, auto_ack=False)
+        channel.basic_qos(prefetch_count=1)
+
+    def receive(self, channel, method, properties, body):
+        try:
+            event = decode_event(body, getattr(method, 'routing_key', None),
+                                 getattr(properties, 'message_id', None))
+            with self.sessions() as db:
+                EventService(db).ingest(event)
+                db.commit()
+        except (ValueError, ValidationError, AppError):
+            logger.warning('RabbitMQ: événement invalide ou source non autorisée; rejet sans réinsertion.')
+            channel.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
+        except PyMongoError:
+            # Reconnect with backoff; the unacknowledged message is automatically requeued.
+            raise
+        else:
+            channel.basic_ack(delivery_tag=method.delivery_tag)
+
+    def run(self):
+        s = self.settings
+        while not self.stopping.is_set():
             try:
-                ensure(self.sessions)
-            except Exception:
-                log.exception('source %s non declaree', name)
-        self._thread = threading.Thread(target=self._run, daemon=True, name='m7-rabbitmq')
-        self._thread.start()
+                self.connection = pika.BlockingConnection(pika.ConnectionParameters(
+                    host=s.rabbitmq_host, port=s.rabbitmq_port,
+                    credentials=pika.PlainCredentials(s.rabbitmq_user, s.rabbitmq_password.get_secret_value()),
+                    heartbeat=30, blocked_connection_timeout=10, socket_timeout=5))
+                channel = self.connection.channel()
+                self.configure(channel)
+                self.connected = True
+                logger.info('RabbitMQ: abonnements M7 actifs, dont %s.', s.rabbitmq_mission_queue)
+                while not self.stopping.is_set() and self.connection.is_open:
+                    self.connection.process_data_events(time_limit=1)
+            except Exception as error:
+                logger.warning('RabbitMQ: connexion/traitement interrompu (%s), nouvelle tentative.', type(error).__name__)
+            finally:
+                self.connected = False
+                if self.connection and self.connection.is_open:
+                    with suppress(Exception):
+                        self.connection.close()
+            self.stopping.wait(5)
 
     def stop(self):
-        self._stop.set()
-
-    def _run(self):
-        import pika
-        credentials = pika.PlainCredentials(self.settings.rabbitmq_user, self.settings.rabbitmq_password.get_secret_value())
-        queues = [name.strip() for name in self.settings.rabbitmq_queues.split(',') if name.strip()]
-
-        def on_message(channel, method, _properties, body):
-            created = save_m4_message(self.sessions, body)
-            log.info('message RabbitMQ %s', 'enregistre' if created else 'ignore')
-            channel.basic_ack(delivery_tag=method.delivery_tag)
-
-        def on_message_m1(channel, method, _properties, body):
-            created = save_m1_message(self.sessions, body)
-            log.info('message RabbitMQ M1 %s', 'enregistre' if created else 'ignore')
-            channel.basic_ack(delivery_tag=method.delivery_tag)
-
-        def on_message_m2(channel, method, _properties, body):
-            created = save_m2_message(self.sessions, body)
-            log.info('message RabbitMQ M2 %s', 'enregistre' if created else 'ignore')
-            channel.basic_ack(delivery_tag=method.delivery_tag)
-
-        def on_message_m5(channel, method, properties, body):
-            created = save_m5_message(self.sessions, body, method.routing_key, properties.message_id)
-            log.info('message RabbitMQ M5 %s', 'enregistre' if created else 'ignore')
-            channel.basic_ack(delivery_tag=method.delivery_tag)
-
-        while not self._stop.is_set():
-            try:
-                connection = pika.BlockingConnection(pika.ConnectionParameters(
-                    self.settings.rabbitmq_host, self.settings.rabbitmq_port, credentials=credentials))
-                channel = connection.channel()
-                for name in queues:
-                    channel.queue_declare(queue=name, durable=True)
-                    channel.basic_consume(name, on_message)
-                log.info('ecoute RabbitMQ : %s', ', '.join(queues))
-                self._listen_m1(pika, connection, on_message_m1)
-                self._listen_m2(pika, connection, on_message_m2)
-                self._listen_m5(pika, connection, on_message_m5)
-                while not self._stop.is_set():
-                    connection.process_data_events(time_limit=1)
-                connection.close()
-            except Exception as error:
-                log.warning('RabbitMQ indisponible (%s), nouvel essai dans 5 s', type(error).__name__)
-                self._stop.wait(5)
-
-    def _listen_m1(self, pika, connection, on_message_m1):
-        """File propre a M7, liee a l'exchange de M1. Canal separe : un probleme ici ne coupe pas l'ecoute de M4."""
-        settings = self.settings
-        channel = connection.channel()
-        try:
-            channel.exchange_declare(exchange=settings.rabbitmq_agent_exchange, exchange_type='topic', durable=True)
-            channel.queue_declare(queue=settings.rabbitmq_agent_queue, durable=True)
-            channel.queue_bind(queue=settings.rabbitmq_agent_queue, exchange=settings.rabbitmq_agent_exchange,
-                               routing_key=settings.rabbitmq_agent_routing_key)
-            channel.basic_consume(settings.rabbitmq_agent_queue, on_message_m1)
-            log.info('ecoute RabbitMQ M1 : exchange %s -> file %s', settings.rabbitmq_agent_exchange,
-                     settings.rabbitmq_agent_queue)
-        except pika.exceptions.AMQPError as error:
-            log.warning('ecoute M1 impossible (%s) : M4 continue de fonctionner', type(error).__name__)
-
-    def _listen_m2(self, pika, connection, on_message_m2):
-        """File propre a M7, liee a l'exchange de M2 (tous les evenements des outils MCP). Canal separe, comme pour M1."""
-        settings = self.settings
-        channel = connection.channel()
-        try:
-            channel.exchange_declare(exchange=settings.rabbitmq_tool_exchange, exchange_type='topic', durable=True)
-            channel.queue_declare(queue=settings.rabbitmq_tool_queue, durable=True)
-            channel.queue_bind(queue=settings.rabbitmq_tool_queue, exchange=settings.rabbitmq_tool_exchange, routing_key='#')
-            channel.basic_consume(settings.rabbitmq_tool_queue, on_message_m2)
-            log.info('ecoute RabbitMQ M2 : exchange %s -> file %s', settings.rabbitmq_tool_exchange,
-                     settings.rabbitmq_tool_queue)
-        except pika.exceptions.AMQPError as error:
-            log.warning('ecoute M2 impossible (%s) : les autres ecoutes continuent', type(error).__name__)
-
-    def _listen_m5(self, pika, connection, on_message_m5):
-        """File propre a M7, liee a l'exchange de M5 (tous les evenements d'optimisation). Canal separe, comme pour M1."""
-        settings = self.settings
-        channel = connection.channel()
-        try:
-            channel.exchange_declare(exchange=settings.rabbitmq_optimization_exchange, exchange_type='topic', durable=True)
-            channel.queue_declare(queue=settings.rabbitmq_optimization_queue, durable=True)
-            channel.queue_bind(queue=settings.rabbitmq_optimization_queue,
-                               exchange=settings.rabbitmq_optimization_exchange, routing_key='#')
-            channel.basic_consume(settings.rabbitmq_optimization_queue, on_message_m5)
-            log.info('ecoute RabbitMQ M5 : exchange %s -> file %s', settings.rabbitmq_optimization_exchange,
-                     settings.rabbitmq_optimization_queue)
-        except pika.exceptions.AMQPError as error:
-            log.warning('ecoute M5 impossible (%s) : les autres ecoutes continuent', type(error).__name__)
+        self.stopping.set()
+        if self.thread:
+            self.thread.join(timeout=8)

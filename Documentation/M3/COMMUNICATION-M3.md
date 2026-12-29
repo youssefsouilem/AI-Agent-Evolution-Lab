@@ -74,9 +74,9 @@ Pour préparer un autre PC : créer ai-engine/.venv et installer requirements.lo
 ## Vérifications pour la prof
 
 1. Eureka : M3, M1 et M6 UP.
-2. Swagger : http://localhost:8089/swagger-ui.html, choisir M3 ; document http://localhost:8089/docs/m3. Serveur API /m3 ; Authorize avec un JWT ADMIN.
+2. Swagger : http://localhost:8089/swagger-ui.html, choisir M3 ; document http://localhost:8089/docs/m3. Le schéma est accessible avant connexion ; les API métier restent protégées. Serveur API `/m3`. Dans Authorize, utiliser `keycloakLogin` (Authorization Code avec PKCE, client public `ai-lab-frontend`, scope `openid`) ou coller un JWT valide dans `keycloakBearer`, sans le préfixe Bearer. Le navigateur doit autoriser la fenêtre de connexion. Le callback déclaré dans Keycloak est `http://localhost:8089/swagger-ui/oauth2-redirect.html`.
 3. Importer M3-Validation.postman_collection.json, saisir les variables privées uniquement localement et choisir les dossiers.
-4. Démontrer 401 sans JWT, 403 USER sur la documentation réservée ADMIN, CRUD et catalogue M1.
+4. Démontrer 200 sur le schéma, 401 sans JWT sur `/api/missions`, 403 avec USER sur `PUT /api/orchestration-settings`, puis le CRUD et le catalogue M1 avec un JWT USER.
 5. Démontrer Run avec un agent et une version actifs possédés par le compte utilisateur. 202 signifie accepté, pas terminé. Vérifier status, metricsSource, finalResult et publicationStatus.
 6. EventLogging : notification contenant le nom de la mission créée. La consommation de missionQueue ne signifie pas ingestion dans le KAG Python M7.
 7. Panne M1/M6 : échec explicite ou publication en attente, jamais de résultat simulé de remplacement.

@@ -17,7 +17,8 @@ class MissionNotificationTest {
     final MissionRequest request = new MissionRequest("Rapport QA", "Rédiger un rapport de test", SelectionMode.MANUAL, 1, "qa");
     MissionService service(boolean enabled) {
         return new MissionService(repository, mock(MissionStepRepository.class), mock(WorkflowEdgeRepository.class),
-            mock(MissionParticipantRepository.class), mock(MissionExecutionRepository.class), producer, enabled);
+            mock(MissionParticipantRepository.class), mock(MissionExecutionRepository.class), producer, enabled,
+            mock(tn.esprit.mission.service.MissionEventPublisher.class));
     }
 
     @Test void sendsNotificationOnlyAfterSuccessfulSaveAndKeepsTheSavedRestResponse() {
@@ -42,5 +43,12 @@ class MissionNotificationTest {
         when(repository.save(any())).thenAnswer(call->call.getArgument(0));
         var result=service(false).create(request);
         assertEquals("Rapport QA",result.getName());verifyNoInteractions(producer);
+    }
+
+    @Test void legacyNotificationFailureDoesNotDiscardSavedMission() {
+        when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
+        doThrow(new org.springframework.amqp.AmqpConnectException(new java.net.ConnectException("offline")))
+            .when(producer).envoyerNotification(anyString());
+        assertEquals("Rapport QA", service(true).create(request).getName());
     }
 }

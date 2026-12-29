@@ -8,6 +8,8 @@ import tn.esprit.mission.entity.MissionExecution;
 import tn.esprit.mission.dto.*;
 import tn.esprit.mission.mapper.*;
 import tn.esprit.mission.service.MissionExecutionService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @RestController
 @RequestMapping("/api")
@@ -22,6 +24,8 @@ public class MissionExecutionController {
     }
 
     @PostMapping("/missions/{missionId}/execute")
+    @Operation(summary = "Démarrer une exécution en arrière-plan", description = "Retourne l'exécution acceptée. Consulter GET /api/executions/{executionId} pour suivre son état ; 202 ne signifie pas que l'exécution est terminée.")
+    @ApiResponse(responseCode = "202", description = "Exécution acceptée", useReturnTypeSchema = true)
     public ResponseEntity<MissionExecutionResponse> create(@PathVariable Long missionId) {
         MissionExecution execution = service.create(missionId);
         return ResponseEntity.accepted()
@@ -32,6 +36,8 @@ public class MissionExecutionController {
     public record ResumeRequest(@jakarta.validation.constraints.NotNull Boolean approved) {}
 
     @PostMapping("/executions/{executionId}/resume")
+    @Operation(summary = "Reprendre une exécution suspendue", description = "Nécessite une exécution PAUSED. Une exécution terminée est refusée avec 409.")
+    @ApiResponse(responseCode = "202", description = "Reprise acceptée", useReturnTypeSchema = true)
     public ResponseEntity<MissionExecutionResponse> resume(@PathVariable Long executionId,
         @jakarta.validation.Valid @RequestBody ResumeRequest request) {
         return ResponseEntity.accepted().body(MissionExecutionMapper.toResponse(service.resume(executionId, request.approved())));

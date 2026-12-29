@@ -42,6 +42,9 @@ class WorkflowPersistenceTest {
     @MockitoBean
     tn.esprit.mission.producer.MissionProducer missionProducer;
 
+    @MockitoBean
+    tn.esprit.mission.service.MissionEventPublisher eventPublisher;
+
     @Autowired
     MissionService missions;
 

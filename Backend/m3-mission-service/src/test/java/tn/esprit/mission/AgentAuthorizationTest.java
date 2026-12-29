@@ -56,8 +56,11 @@ class AgentAuthorizationTest {
 
     @Test
     void swaggerDocumentsBearerAuthentication() {
-        var api = new OpenApiConfig().missionApi();
+        var api = new OpenApiConfig().missionApi("http://localhost:8180/realms/ai-lab");
         assertEquals("bearer", api.getComponents().getSecuritySchemes().get("keycloakBearer").getScheme());
         assertTrue(api.getSecurity().get(0).containsKey("keycloakBearer"));
+        assertEquals("http://localhost:8180/realms/ai-lab/protocol/openid-connect/auth",
+            api.getComponents().getSecuritySchemes().get("keycloakLogin").getFlows().getAuthorizationCode().getAuthorizationUrl());
+        assertTrue(api.getSecurity().get(1).containsKey("keycloakLogin"));
     }
 }

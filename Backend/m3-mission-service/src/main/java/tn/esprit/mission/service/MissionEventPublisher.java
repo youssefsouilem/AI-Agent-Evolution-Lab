@@ -15,6 +15,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tn.esprit.mission.entity.*;
 import tn.esprit.mission.repository.MissionEventOutboxRepository;
+import tn.esprit.mission.repository.MissionRepository;
 
 @Configuration
 @EnableScheduling
@@ -29,11 +30,28 @@ public class MissionEventPublisher {
     private final boolean enabled;
     private final String exchange;
     private final String routingKey;
+    private final MissionRepository missions;
     public MissionEventPublisher(MissionEventOutboxRepository outbox, ObjectMapper mapper, RabbitTemplate rabbit,
         PlatformTransactionManager manager, @Value("${events.enabled:false}") boolean enabled,
-        @Value("${events.exchange:mission.events}") String exchange, @Value("${events.routing-key:mission.lifecycle}") String routingKey) {
+        @Value("${events.exchange:mission.events}") String exchange, @Value("${events.routing-key:mission.lifecycle}") String routingKey,
+        MissionRepository missions) {
         this.outbox = outbox; this.mapper = mapper; this.rabbit = rabbit; this.transactions = new TransactionTemplate(manager);
         this.enabled = enabled; this.exchange = exchange; this.routingKey = routingKey;
+        this.missions = missions;
+    }
+    // The outbox row commits atomically with the new mission, even if RabbitMQ is down.
+    public void enqueueCreated(Mission mission) {
+        var event = new MissionEventOutbox();
+        event.id = UUID.randomUUID().toString();
+        event.eventType = "MISSION_CREATED";
+        event.createdAt = Instant.now(); event.nextAttemptAt = event.createdAt;
+        var body = mapper.createObjectNode();
+        body.put("eventId", event.id).put("source", "M3").put("type", event.eventType)
+            .put("ownerId", mission.getOwnerId()).put("correlationId", "mission:" + mission.getId())
+            .put("occurredAt", event.createdAt.toString());
+        body.putObject("payload").put("missionId", mission.getId()).put("name", mission.getName());
+        event.payload = body.toString();
+        outbox.save(event);
     }
     // Called inside the same transaction that commits the execution's terminal state.
     public void enqueue(MissionExecution execution) {
@@ -48,6 +66,7 @@ public class MissionEventPublisher {
             .put("executionId", execution.getId()).put("status", execution.getStatus().name())
             .put("metricsSource", execution.getMetricsSource()).put("attempts", execution.getAttemptsUsed());
         if (execution.getTotalTokensUsed() == null) body.putNull("tokensUsed"); else body.put("tokensUsed", execution.getTotalTokensUsed());
+        missions.findById(execution.getMissionId()).ifPresent(mission -> body.put("ownerId", mission.getOwnerId()));
         event.payload = body.toString(); outbox.save(event);
     }
     @Scheduled(fixedDelayString = "${events.poll-ms:5000}")

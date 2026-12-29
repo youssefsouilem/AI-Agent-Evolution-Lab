@@ -7,7 +7,7 @@ import java.time.Instant;
 @Table(name = "mission_event_outbox", uniqueConstraints = @UniqueConstraint(columnNames = {"executionId", "eventType"}))
 public class MissionEventOutbox {
     @Id public String id;
-    @Column(nullable = false) public Long executionId;
+    @Column public Long executionId;
     @Column(nullable = false) public String eventType;
     @Column(columnDefinition = "TEXT", nullable = false) public String payload;
     public Instant createdAt;

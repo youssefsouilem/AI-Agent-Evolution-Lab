@@ -76,54 +76,31 @@ def test_la_source_m1_est_declaree_sans_perdre_les_autres_types(client, admin):
     assert len(m1) == 1 and 'AGENT_EXECUTION_FAILED' in m1[0]['eventTypes']
 
 
-class FakeChannel:
-    def __init__(self, fail=False):
-        self.calls, self.fail = [], fail
-
-    def exchange_declare(self, **kwargs):
-        if self.fail:
-            raise FakePika.exceptions.AMQPError('exchange different')
-        self.calls.append(('exchange', kwargs['exchange'], kwargs['exchange_type'], kwargs['durable']))
-
-    def queue_declare(self, **kwargs):
-        self.calls.append(('queue', kwargs['queue'], kwargs['durable']))
-
-    def queue_bind(self, **kwargs):
-        self.calls.append(('bind', kwargs['queue'], kwargs['exchange'], kwargs['routing_key']))
-
-    def basic_consume(self, queue, callback):
-        self.calls.append(('consume', queue))
-
-
-class FakePika:
-    class exceptions:
-        class AMQPError(Exception):
-            pass
-
-
-class FakeConnection:
-    def __init__(self, channel):
-        self._channel = channel
-
-    def channel(self):
-        return self._channel
-
-
 def test_m7_se_lie_a_lexchange_de_m1(client):
+    from unittest.mock import Mock
     from app.config.settings import Settings
     from app.services.rabbit_consumer import RabbitListener
-    channel = FakeChannel()
-    listener = RabbitListener(Settings(), client.app.state.sessions)
-    listener._listen_m1(FakePika, FakeConnection(channel), lambda *args: None)
-    assert channel.calls == [('exchange', 'agent.events', 'topic', True), ('queue', 'm7.agent.events', True),
-                             ('bind', 'm7.agent.events', 'agent.events', 'agent.#'), ('consume', 'm7.agent.events')]
+    channel = Mock()
+    consumer = RabbitListener(Settings(_env_file=None), client.app.state.sessions)
+    consumer.configure(channel)
+    channel.queue_bind.assert_any_call(queue='m7.agent.events', exchange='agent.events', routing_key='agent.#')
+    channel.basic_consume.assert_any_call(queue='m7.agent.events', on_message_callback=consumer.receive, auto_ack=False)
 
 
-def test_un_probleme_avec_lexchange_de_m1_ne_casse_pas_m7(client):
+def test_message_m1_recu_est_persiste_avant_ack(client):
+    from unittest.mock import Mock
+    from types import SimpleNamespace
     from app.config.settings import Settings
     from app.services.rabbit_consumer import RabbitListener
-    listener = RabbitListener(Settings(), client.app.state.sessions)
-    listener._listen_m1(FakePika, FakeConnection(FakeChannel(fail=True)), lambda *args: None)  # ne leve pas d'erreur
+    sessions = client.app.state.sessions
+    ensure_m1_source(sessions)
+    channel = Mock()
+    def acknowledge(**kwargs):
+        assert any(event['source'] == 'M1' for event in client.get('/api/history', headers=ALICE).json())
+    channel.basic_ack.side_effect = acknowledge
+    RabbitListener(Settings(_env_file=None), sessions).receive(channel, SimpleNamespace(delivery_tag=1), None, m1_message())
+    channel.basic_ack.assert_called_once_with(delivery_tag=1)
+    channel.basic_nack.assert_not_called()
 
 
 def test_message_m1_encode_deux_fois_est_lu(client, admin):

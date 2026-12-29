@@ -22,6 +22,7 @@ public class AgentCatalogController {
     public List<AgentDTO> getAgents() {
         return service.getAgents();
     }
+    //si on demande un agent bien precis
     @GetMapping("/{id}")
     public AgentDTO getAgentById(@PathVariable Long id) {
         return service.getAgentById(id);

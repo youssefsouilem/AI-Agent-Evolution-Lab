@@ -1,0 +1,13 @@
+{
+  "checkedAt": "2026-12-29T13:10:17.402153+00:00",
+  "runtime": "Docker M3 + Windows M7/RabbitMQ",
+  "missionId": 1,
+  "missionName": "VALIDATION M3 Docker RabbitMQ 20261229-141009",
+  "eventId": "cbd009d1-4a05-41a2-b1de-f5d25b8b2267",
+  "checks": {
+    "m3Health": 200,
+    "createMission": 201,
+    "mongoPersisted": true,
+    "m7OwnerHistory": 200
+  }
+}
