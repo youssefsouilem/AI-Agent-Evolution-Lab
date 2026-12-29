@@ -2,7 +2,7 @@ import axios from 'axios'
 import { getAccessToken } from './authToken.js'
 
 const client = axios.create({
-  baseURL: import.meta.env.DEV ? '' : (import.meta.env.VITE_MONITORING_API_URL || 'http://localhost:8086'),
+  baseURL: import.meta.env.DEV ? '' : (import.meta.env.VITE_MONITORING_API_URL || 'http://localhost:8089'),
   headers: { 'Content-Type': 'application/json' },
   timeout: 30000,
 })

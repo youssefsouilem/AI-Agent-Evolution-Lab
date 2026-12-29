@@ -39,10 +39,10 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/m1-health/, '/m1/actuator/health'),
       },
-      // M4 (Benchmark & Safety) : routes envoyées vers M4 (8084) ; doivent rester AVANT '/api'
+      // M4 (Benchmark & Safety) : par la Gateway (8089) ; doit rester AVANT '/api'
       ...Object.fromEntries(
         ['/api/benchmarks', '/api/safety-tests', '/api/safety-results', '/api/requests', '/api/evaluations', '/api/dev'].map(
-          (route) => [route, { target: 'http://localhost:8084', changeOrigin: true }],
+          (route) => [route, { target: 'http://localhost:8089', changeOrigin: true }],
         ),
       ),
       // M2 (MCP & Security) : par la Gateway (8089) ; doit rester AVANT '/api'
@@ -56,8 +56,9 @@ export default defineConfig({
         target: 'http://localhost:8089',
         changeOrigin: true,
       },
+      // M6 (Anomalies) et le reste : toujours par la Gateway, jamais directement vers un microservice
       '/api': {
-        target: 'http://localhost:8086',
+        target: 'http://localhost:8089',
         changeOrigin: true,
       },
     },
