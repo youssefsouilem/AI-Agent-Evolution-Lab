@@ -152,7 +152,7 @@ export default function NouvelleMission() {
             </button>
             {choice === 'template' && (
               <label className="mission-create-label">
-                Modèle de démonstration
+                Modèle de départ
                 <select
                   className="field"
                   value={templateId}

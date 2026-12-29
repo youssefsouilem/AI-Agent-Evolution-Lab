@@ -28,8 +28,8 @@ export default function SupervisionMissions() {
           <div className="breadcrumb">M3 / Administration</div>
           <h1>Supervision globale</h1>
           <p>
-            Inspection en lecture seule des missions et exécutions de
-            démonstration.
+            Inspection en lecture seule des missions et des exécutions de tous
+            les utilisateurs.
           </p>
         </div>
       </div>
@@ -60,7 +60,7 @@ export default function SupervisionMissions() {
               {(tab === 'missions'
                 ? [
                     'Mission',
-                    'Propriétaire fictif',
+                    'Propriétaire',
                     'Mode',
                     'Étapes',
                     'Dernière exécution',
@@ -81,9 +81,9 @@ export default function SupervisionMissions() {
                       <td>
                         <strong>{m.name}</strong>
                       </td>
-                      <td>Utilisateur Démo</td>
+                      <td title={m.ownerId}>{m.ownerId ? `${m.ownerId.slice(0, 8)}…` : '—'}</td>
                       <td>
-                        {m.mode === 'automatic' ? 'IA simulée' : 'Manuel'}
+                        {m.mode === 'automatic' ? 'Automatique IA' : 'Manuel'}
                       </td>
                       <td>{m.nodes?.length || 0}</td>
                       <td>

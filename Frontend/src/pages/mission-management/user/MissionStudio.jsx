@@ -58,7 +58,7 @@ export default function MissionStudio() {
 
                 <span>
                   {m.mode === 'automatic'
-                    ? 'Automatique IA · simulation'
+                    ? 'Automatique IA'
                     : 'Manuel'}
                 </span>
 

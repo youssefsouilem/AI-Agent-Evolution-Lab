@@ -47,7 +47,7 @@ export default function InspectionMission() {
         <div>
           <div className="breadcrumb">Administration / Lecture seule</div>
           <h1>{mission.name}</h1>
-          <p>Consultation du workflow simulé. Modification désactivée.</p>
+          <p>Consultation du workflow. Modification désactivée.</p>
         </div>
         <button
           className="btn btn-outline"

@@ -31,11 +31,11 @@ export default function AdminDashboard() {
     <div className="page">
       <div className="page-heading">
         <div>
-          <div className="breadcrumb">M3 / Administration · démo</div>
+          <div className="breadcrumb">M3 / Administration</div>
           <h1>Vue d'ensemble</h1>
           <p>
-            Statistiques locales calculées à partir des missions et exécutions
-            simulées.
+            Statistiques calculées à partir des missions et des exécutions
+            enregistrées dans M3.
           </p>
         </div>
       </div>
@@ -90,8 +90,8 @@ export default function AdminDashboard() {
           ))}
           <h3>Modes de création</h3>
           <p>
-            Manuel :{missions.filter((m) => m.mode === 'manual').length}·
-            Automatique (simulation) :
+            Manuel : {missions.filter((m) => m.mode === 'manual').length} ·
+            Automatique IA :{' '}
             {missions.filter((m) => m.mode === 'automatic').length}
           </p>
         </section>

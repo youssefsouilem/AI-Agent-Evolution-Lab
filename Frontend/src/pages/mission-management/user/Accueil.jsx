@@ -20,8 +20,7 @@ export default function Accueil() {
           <div className="breadcrumb">Evolution Lab / M3</div>
           <h1>Vue d'ensemble</h1>
           <p>
-            Concevez et supervisez vos missions multi-agents — environnement de
-            démonstration local.
+            Concevez et supervisez vos missions multi-agents.
           </p>
         </div>
         <button
@@ -124,7 +123,7 @@ export default function Accueil() {
           {!executions.length && (
             <div className="m3-empty-small">
               <Clock3 size={22} />
-              <p>Les exécutions simulées apparaîtront ici.</p>
+              <p>Vos exécutions apparaîtront ici.</p>
             </div>
           )}
         </section>
