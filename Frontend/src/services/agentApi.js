@@ -508,7 +508,8 @@ export async function getM1Health() {
     return mock.getM1Health()
   }
   try {
-    const response = await fetch('/m1-health')
+    const token = await getAccessToken() // la Gateway demande un jeton
+    const response = await fetch('/m1-health', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
     const text = await response.text()
     let data = null
     try {

@@ -1,10 +1,26 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, ClipboardList, RefreshCw, ShieldAlert } from 'lucide-react'
 import { adminListAudit } from '../../services/agentApi'
+import { useAuth } from '../../components/common/AuthContext'
 import { ErrorBanner, Loading, EmptyState } from '../../components/agent-management/ui'
 import '../../components/agent-management/agent-management.css'
 
+// M1 renvoie : actorId, targetAgentId, targetOwnerId, reason et details (JSON)
+const targetName = (log) =>
+  log.targetAgentId ? `Agent #${log.targetAgentId}` : log.targetOwnerId ? `Utilisateur ${log.targetOwnerId}` : '—'
+
+const detailText = (log) => {
+  try {
+    const details = JSON.parse(log.details || '{}')
+    return 'maxAgents' in details ? `Nouveau quota : ${details.maxAgents ?? 'valeur par défaut'}` : '—'
+  } catch {
+    return '—'
+  }
+}
+
 export default function AdminAuditPage() {
+  const { user } = useAuth()
+  const actorName = (log) => (log.actorId === user.id ? user.name : log.actorId || 'Système')
   const [items, setItems] = useState([])
   const [totalCount, setTotalCount] = useState(0)
   const [page, setPage] = useState(0)
@@ -147,7 +163,7 @@ export default function AdminAuditPage() {
                       {formatDate(log.timestamp || log.createdAt)}
                     </td>
                     <td>
-                      <strong style={{ color: '#1b1b35' }}>{log.actor || 'Système'}</strong>
+                      <strong style={{ color: '#1b1b35' }}>{actorName(log)}</strong>
                     </td>
                     <td>{getActionBadge(log.action)}</td>
                     <td>
@@ -160,12 +176,11 @@ export default function AdminAuditPage() {
                           borderRadius: 4,
                         }}
                       >
-                        {log.targetType ? `${log.targetType} #` : ''}
-                        {log.targetId || '—'}
+                        {targetName(log)}
                       </code>
                     </td>
                     <td style={{ maxWidth: 320, color: '#374151' }}>
-                      {log.reason || '—'}
+                      {log.reason || detailText(log)}
                     </td>
                   </tr>
                 ))}
