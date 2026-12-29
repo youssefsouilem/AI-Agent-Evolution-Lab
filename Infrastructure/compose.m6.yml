@@ -1,0 +1,66 @@
+services:
+  m6-anomaly-engine:
+    build:
+      context: ../Backend/ai-services/m6-anomaly-engine
+    image: m6-anomaly-engine:1.0
+    ports:
+      - "127.0.0.1:${M6_ENGINE_PORT:-8000}:8000"
+    environment:
+      M6_MAX_ATTEMPTS: ${M6_MAX_ATTEMPTS:-3}
+      M6_TIMEOUT_MS: ${M6_TIMEOUT_MS:-10000}
+      M6_MAX_TOKENS: ${M6_MAX_TOKENS:-4000}
+      M6_OUTBOX_POLL_INTERVAL_MS: ${M6_OUTBOX_POLL_INTERVAL_MS:-5000}
+      SPRING_RABBITMQ_HOST: ${M6_RABBITMQ_HOST:-rabbitmq}
+      SPRING_RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import json, urllib.request; r=json.load(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)); assert r.get('status') == 'UP' and r.get('modelLoaded') is True"
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  m6-anomaly-detection-service:
+    build:
+      context: ../Backend/m6-anomaly-detection
+    image: m6-anomaly-detection-service:1.0
+    ports:
+      - "127.0.0.1:${M6_API_PORT:-8086}:8086"
+    environment:
+      SERVER_PORT: 8086
+      ANOMALY_ENGINE_ENABLED: "true"
+      ANOMALY_ENGINE_BASE_URL: http://m6-anomaly-engine:8000
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${M6_EUREKA_URL:-http://eureka-server:8761/eureka/}
+      EUREKA_INSTANCE_PREFERIPADDRESS: "true"
+      SPRING_RABBITMQ_HOST: ${M6_RABBITMQ_HOST:-rabbitmq}
+      SPRING_RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      SECURITY_ENABLED: ${M6_SECURITY_ENABLED:-true}
+      KEYCLOAK_ISSUER_URI: ${M6_KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/ai-lab}
+      KEYCLOAK_JWK_SET_URI: ${M6_KEYCLOAK_JWK_SET_URI:-http://host.docker.internal:8180/realms/ai-lab/protocol/openid-connect/certs}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - m6_anomaly_data:/app/data
+    depends_on:
+      m6-anomaly-engine:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8086/api/anomaly-engine/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+
+volumes:
+  m6_anomaly_data:
