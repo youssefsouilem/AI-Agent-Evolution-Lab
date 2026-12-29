@@ -13,6 +13,24 @@ export class ApiError extends Error {
   }
 }
 
+function getDevHeaders() {
+  if (import.meta.env.DEV && import.meta.env.VITE_USE_MOCK !== 'true') {
+    try {
+      const role = localStorage.getItem('evolution-lab-role') || 'USER'
+      return {
+        'X-Dev-User': 'dev-user',
+        'X-Dev-Role': role === 'ADMIN' ? 'ADMIN' : 'USER',
+      }
+    } catch {
+      return {
+        'X-Dev-User': 'dev-user',
+        'X-Dev-Role': 'USER',
+      }
+    }
+  }
+  return {}
+}
+
 function getErrorMessage(status, body) {
   const providerMessages = {
     PROVIDER_RATE_LIMITED: 'Le fournisseur limite les appels ou le quota du compte est atteint. Vérifiez son tableau de bord ou choisissez un autre fournisseur.',
@@ -58,10 +76,12 @@ function getErrorMessage(status, body) {
 
 async function request(url, options = {}) {
   const token = await getAccessToken()
+  const devHeaders = token ? {} : getDevHeaders()
 
   const headers = {
     'Content-Type': 'application/json',
     ...(token && { Authorization: `Bearer ${token}` }),
+    ...devHeaders,
     ...options.headers,
   }
 
@@ -99,10 +119,12 @@ async function request(url, options = {}) {
 
 async function requestWithHeaders(url, options = {}) {
   const token = await getAccessToken()
+  const devHeaders = token ? {} : getDevHeaders()
 
   const headers = {
     'Content-Type': 'application/json',
     ...(token && { Authorization: `Bearer ${token}` }),
+    ...devHeaders,
     ...options.headers,
   }
 
@@ -171,7 +193,7 @@ export async function getCapabilities() {
   }
 
   const token = await getAccessToken()
-  const authHeaders = token ? { Authorization: `Bearer ${token}` } : {}
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : getDevHeaders()
   try {
     const meRes = await fetch('/api/me', {
       headers: { 'Content-Type': 'application/json', ...authHeaders, },
@@ -191,7 +213,7 @@ export async function getCapabilities() {
 
   try {
     const response = await fetch('/api/executions?size=1', {
-      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      headers: { 'Content-Type': 'application/json', ...authHeaders, ...getDevHeaders() },
     })
     if (response.status === 200) {
       cachedCapabilities = {
