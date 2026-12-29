@@ -88,7 +88,9 @@ export default function AgentEditorPage() {
   const { user, isAdmin, refreshProfile } = useAuth()
 
   // Rail active tab: 'config' | 'endpoint' | 'logs' | 'monitoring'
-  const activeRailTab = searchParams.get('tab') || 'config'
+  // ?tab=test vient de la page Tests : on garde la configuration et on ouvre l'apercu
+  const openedForTest = searchParams.get('tab') === 'test'
+  const activeRailTab = openedForTest ? 'config' : searchParams.get('tab') || 'config'
   const setRailTab = (tab) => {
     setSearchParams((prev) => {
       const p = new URLSearchParams(prev)
@@ -98,7 +100,7 @@ export default function AgentEditorPage() {
   }
 
   // Right panel active tab: 'BUILD' | 'PREVIEW'
-  const [rightTab, setRightTab] = useState(() => (searchParams.get('action') === 'assist' ? 'BUILD' : 'BUILD'))
+  const [rightTab, setRightTab] = useState(() => (openedForTest ? 'PREVIEW' : 'BUILD'))
 
   // Scoped theme
   const [theme, setTheme] = useState('light')
