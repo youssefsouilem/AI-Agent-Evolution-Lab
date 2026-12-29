@@ -1,5 +1,5 @@
 package tn.esprit.mission.service;
-
+//Si un utilisateur identifié n’est pas administrateur et n’est pas propriétaire de la mission, refuse l’accès
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;

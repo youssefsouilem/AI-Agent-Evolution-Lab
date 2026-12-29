@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     rabbitmq_agent_exchange: str = 'agent.events'
     rabbitmq_agent_queue: str = 'm7.agent.events'
     rabbitmq_agent_routing_key: str = 'agent.#'
+    rabbitmq_mission_exchange: str = 'mission.events'
+    rabbitmq_mission_queue: str = 'm7.mission.events'
+    rabbitmq_mission_routing_key: str = 'mission.#'
     app_host: str = '127.0.0.1'
     app_port: int = 8087
     api_root_path: str = '/m7'

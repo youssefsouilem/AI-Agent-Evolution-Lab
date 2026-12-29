@@ -32,18 +32,24 @@ public class SecurityConfig {
         });
         return http.authorizeHttpRequests(auth -> auth
             .requestMatchers("/error", "/actuator/health", "/actuator/health/**").permitAll()
+            // Le contrat doit être chargé avant de pouvoir utiliser Authorize.
+            .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
             .requestMatchers("/actuator/**").hasRole("ADMIN")
             .requestMatchers(HttpMethod.PUT, "/api/orchestration-settings").hasRole("ADMIN")
             .requestMatchers("/api/admin/**").hasRole("ADMIN")
-            .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").hasRole("ADMIN")
             .anyRequest().hasAnyRole("USER", "ADMIN"))
             .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter))).build();
     }
 
     @Bean
     @ConditionalOnProperty(name = "security.enabled", havingValue = "true")
-    JwtDecoder jwtDecoder(@Value("${security.issuer-uri}") String issuer, @Value("${security.audience:m3-mission-service}") String audience) {
-        NimbusJwtDecoder decoder = JwtDecoders.fromIssuerLocation(issuer);
+    JwtDecoder jwtDecoder(@Value("${security.issuer-uri}") String issuer,
+            @Value("${security.audience:m3-mission-service}") String audience,
+            @Value("${KEYCLOAK_JWK_SET_URI:}") String jwkSetUri) {
+        // Docker peut joindre les clés par une autre adresse que l'issuer public du JWT.
+        NimbusJwtDecoder decoder = jwkSetUri.isBlank()
+            ? JwtDecoders.fromIssuerLocation(issuer)
+            : NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
         decoder.setJwtValidator(new org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator<>(
             JwtValidators.createDefaultWithIssuer(issuer), jwt -> jwt.getAudience().contains(audience)
                 ? org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.success()

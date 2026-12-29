@@ -409,10 +409,10 @@
           ]
         },
         {
-          "name": "USER ne peut pas lire OpenAPI administrateur : 403",
+          "name": "USER ne peut pas modifier les paramètres administrateur : 403",
           "request": {
-            "method": "GET",
-            "url": "{{gateway_url}}/docs/m3",
+            "method": "PUT",
+            "url": "{{gateway_url}}/m3/api/orchestration-settings",
             "header": [],
             "auth": {
               "type": "bearer",

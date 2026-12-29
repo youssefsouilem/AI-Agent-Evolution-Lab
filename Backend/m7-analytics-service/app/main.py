@@ -34,6 +34,7 @@ def create_app(settings=None):
             from app.services.rabbit_consumer import RabbitListener
             listener = RabbitListener(settings, sessions)
             listener.start()
+        app.state.rabbit_listener = listener
         if settings.auth_mode == 'dev':
             logging.getLogger(__name__).warning('Authentification locale DEV active. Ne pas exposer ce service publiquement.')
         if settings.eureka_enabled:
@@ -82,7 +83,10 @@ def create_app(settings=None):
             client.admin.command('ping')
         except Exception:
             raise AppError(503, 'Base indisponible', 'La connexion de stockage M7 est indisponible.') from None
-        return {'status': 'UP', 'service': 'm7-analytics-service', 'database': 'UP',
+        listener = getattr(app.state, 'rabbit_listener', None)
+        return {'status': 'DEGRADED' if settings.rabbitmq_enabled and not (listener and listener.connected) else 'UP',
+                'service': 'm7-analytics-service', 'database': 'UP',
+                'rabbitmq': ('UP' if listener and listener.connected else 'DOWN') if settings.rabbitmq_enabled else 'DISABLED',
                 'authMode': settings.auth_mode, 'ingestion': 'REST' + (' + RABBITMQ' if settings.rabbitmq_enabled else ''), 'storage': 'MongoDB',
                 'llmConfigured': bool(settings.llm_model and settings.llm_api_key.get_secret_value())}
     return app

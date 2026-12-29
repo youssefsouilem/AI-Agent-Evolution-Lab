@@ -1,12 +1,14 @@
 # Vérification M3 après correction
 
-## Résultats constatés sur le PC local
+La vérification Swagger la plus récente est décrite dans [VALIDATION-SWAGGER.md](VALIDATION-SWAGGER.md), avec les 24 opérations appelées et les limites de la vérification visuelle.
+
+## Résultats de la vérification précédente
 
 - 100 tests Java M3 : zéro échec et zéro erreur.
 - 7 tests Gateway : zéro échec et zéro erreur.
 - 78 tests Python réussis ; compilation frontend réussie.
 - API publique utilisée : `http://localhost:8089/m3`.
-- Sans JWT : 401. Documentation avec USER : 403. Documentation avec ADMIN : 200.
+- Sans JWT sur les API métier : 401. Le schéma OpenAPI est désormais public pour permettre le chargement de Swagger avant Authorize ; les paramètres d'administration restent réservés ADMIN.
 - Swagger déclare le serveur `/m3` pour ses appels via la Gateway.
 - CRUD réel avec JWT utilisateur : création 201, lecture 200, modification 200, suppression 204. La mission temporaire de ce test a été supprimée.
 

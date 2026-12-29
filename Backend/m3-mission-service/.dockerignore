@@ -1,6 +1,13 @@
-target
 .git
-application-local.properties
+.idea
+.vscode
+
 .env
+.env.*
+application-local.properties
+
 ai-engine/
 infrastructure/
+
+*.log
+logs/
