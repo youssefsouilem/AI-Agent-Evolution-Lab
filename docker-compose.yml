@@ -20,9 +20,9 @@ services:
       start_period: 60s
     restart: unless-stopped
 
-  eureka:
+  eureka-server:
     build:
-      context: ./Backend/Eureka
+      context: ./Backend/eureka-server
     ports:
       - "127.0.0.1:${EUREKA_PORT:-8762}:8761"
     healthcheck:
@@ -31,6 +31,22 @@ services:
       timeout: 5s
       retries: 10
       start_period: 45s
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: ./Backend/api-gateway
+    ports:
+      - "127.0.0.1:8089:8089"
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_PORT:-8181}/realms/ai-lab
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/ai-lab/protocol/openid-connect/certs
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
     restart: unless-stopped
 
   rabbitmq:
@@ -59,7 +75,7 @@ services:
     ports:
       - "127.0.0.1:${M1_PORT:-8081}:8081"
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      SPRING_PROFILES_ACTIVE: ${M1_SPRING_PROFILES_ACTIVE:-prod}
       SPRING_DATASOURCE_URL: ${M1_DATASOURCE_URL:-jdbc:h2:file:/app/data/agentdb;AUTO_SERVER=TRUE}
       SPRING_DATASOURCE_USERNAME: ${M1_DB_USERNAME:-sa}
       SPRING_DATASOURCE_PASSWORD: ${M1_DB_PASSWORD:-}
@@ -68,7 +84,7 @@ services:
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-m1user}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-m1localpassword}
       EUREKA_ENABLED: "true"
-      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:${KEYCLOAK_PORT:-8181}/realms/ai-lab}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/ai-lab/protocol/openid-connect/certs
       TOOLS_SERVICE_URL: ${TOOLS_SERVICE_URL:-http://localhost:8082}
@@ -83,7 +99,7 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
-      eureka:
+      eureka-server:
         condition: service_healthy
       keycloak:
         condition: service_healthy
