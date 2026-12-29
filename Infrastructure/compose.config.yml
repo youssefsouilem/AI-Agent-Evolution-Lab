@@ -1,0 +1,32 @@
+# Config Server dans Docker, avec M5. S'utilise avec les autres fichiers compose, depuis la racine du projet :
+#   docker compose --env-file .env -f Infrastructure/compose.m5.yml -f Infrastructure/compose.gateway.yml -f Infrastructure/compose.keycloak.yml -f Infrastructure/compose.config.yml up -d
+# Voir la configuration de M5 : http://localhost:8888/m5-optimization-service/default
+services:
+
+  config-server:
+    build: ../Backend/config-server
+    image: config-server:1.0
+    ports:
+      - "8888:8888"
+    depends_on:
+      - eureka-server
+    environment:
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      # Les fichiers sont lus dans le dossier ci-dessous : une modification est prise tout de suite, sans reconstruire
+      CONFIG_REPO_LOCATION: file:/config/
+    volumes:
+      - ../Backend/config-server/src/main/resources/config:/config:ro
+    healthcheck:
+      # Le port 8888 repond = le serveur est pret
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8888"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # M5 attend que le Config Server soit pret, puis y lit sa configuration
+  m5-optimization-service:
+    depends_on:
+      config-server:
+        condition: service_healthy
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8888

@@ -1,7 +1,11 @@
 .git
 .idea
 .mvn
-data
 target
-*.iml
+data
+*.mv.db
+*.trace.db
 *.log
+*.iml
+.env
+.env.*

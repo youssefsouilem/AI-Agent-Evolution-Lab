@@ -55,9 +55,7 @@ services:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://host.docker.internal:8761/eureka/
       EUREKA_INSTANCE_PREFERIPADDRESS: "false"
       EUREKA_INSTANCE_HOSTNAME: localhost
-      # M1 et M4 sur le PC
-      M5_M1URL: http://host.docker.internal:8081
-      M5_M4URL: http://host.docker.internal:8084
+      # M1 et M4 : pas d'adresse ici, M5 les trouve par leur nom dans Eureka (agent-service, m4-benchmark-service)
       # RabbitMQ
       SPRING_RABBITMQ_HOST: host.docker.internal
       # Keycloak : les jetons portent l'adresse localhost:8180, M5 lit les cles par host.docker.internal

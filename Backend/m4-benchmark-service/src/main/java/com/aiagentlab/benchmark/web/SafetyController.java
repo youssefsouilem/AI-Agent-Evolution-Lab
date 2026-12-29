@@ -49,8 +49,10 @@ public class SafetyController {
 
     @Operation(summary = "Lancer les 6 tests de sécurité")
     @PostMapping("/safety-tests/run")
-    public ResponseEntity<Map<String, Object>> run(@Valid @RequestBody RunSafetyRequest body) {
-        safety.start(body.agentVersionId(), body.agentId());
+    public ResponseEntity<Map<String, Object>> run(@Valid @RequestBody RunSafetyRequest body,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        // Le jeton est transmis à M1, qui est maintenant protégé par Keycloak.
+        safety.start(body.agentVersionId(), body.agentId(), authorization);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of("agentVersionId", body.agentVersionId()));
     }
 

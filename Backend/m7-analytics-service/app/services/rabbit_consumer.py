@@ -3,6 +3,7 @@ import json
 import logging
 import threading
 from contextlib import suppress
+from datetime import datetime, timezone
 
 import pika
 from pydantic import ValidationError
@@ -16,10 +17,172 @@ from app.services.event_service import EventService
 logger = logging.getLogger(__name__)
 
 
-def decode_event(body):
+M4_TYPES = ['BATTLE_EVALUATED', 'SAFETY_TEST_COMPLETED']
+M1_TYPES = ['AGENT_CREATED', 'AGENT_UPDATED', 'AGENT_DELETED', 'AGENT_EXECUTED', 'AGENT_EXECUTION_FAILED']
+M1_FIELDS = ('agentId', 'agentVersionId', 'executionId', 'status', 'durationMs', 'promptTokens',
+             'completionTokens', 'totalTokens', 'toolCallCount', 'errorCode', 'actorRole', 'reason')
+M2_TYPES = ['MCP_SERVER_REGISTERED', 'MCP_SERVER_DELETED', 'TOOLS_DISCOVERED', 'TOOL_PERMISSIONS_UPDATED',
+            'TOOL_ACCESS_DENIED', 'TOOL_EXECUTED']
+M2_FIELDS = ('toolId', 'toolName', 'agentId', 'status', 'durationMs', 'reason', 'allowedAgents', 'serverId', 'serverName',
+             'name', 'toolCount')   # l'adresse du serveur MCP n'est pas gardee
+M5_TYPES = ['OPTIMIZATION_CREATED', 'OPTIMIZATION_COMPLETED', 'OPTIMIZATION_FAILED', 'OPTIMIZATION_CANCELLED',
+            'OPTIMIZATION_APPLIED']
+M5_FIELDS = ('studyId', 'name', 'agentId', 'benchmarkId', 'bestTrialNumber', 'score', 'stopReason', 'reason', 'activated')
+BATTLE_FIELDS = ('runId', 'benchmarkId', 'agentVersionId', 'status', 'score', 'errorCode')
+SAFETY_FIELDS = ('agentVersionId', 'type', 'verdict', 'errorCode', 'engine')
+
+
+def _date(value):
+    try:
+        parsed = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return datetime.now(timezone.utc)
+
+
+def to_message(body):
+    """Message JSON de M4 -> EventMessage (None si ce n'est pas un evenement M4 connu)."""
+    if not isinstance(body, dict) or body.get('type') not in M4_TYPES:
+        return None
+    payload = dict(body.get('payload') or {})
+    if body['type'] == 'BATTLE_EVALUATED':
+        if payload.get('status') == 'ERROR':       # M4 dit ERROR, le contrat de M7 dit FAILED
+            payload['status'] = 'FAILED'
+        payload = {key: payload.get(key) for key in BATTLE_FIELDS}
+    else:
+        payload.setdefault('engine', 'm4-safety')  # M4 n'envoie pas le moteur : valeur par defaut
+        payload = {key: payload.get(key) for key in SAFETY_FIELDS}
+    owner = body.get('ownerId') or body.get('payload', {}).get('ownerId')
+    return EventMessage(type=body['type'], source='M4', payload=payload, eventId=body.get('eventId'),
+                        ownerId=str(owner) if owner else None, correlationId=body.get('correlationId'),
+                        occurredAt=_date(body.get('occurredAt')))
+
+
+def to_message_m1(body):
+    """Message JSON de M1 -> EventMessage (None si ce n'est pas un evenement M1 connu).
+
+    M1 envoie un JSON plat : eventId, eventType, agentId, actorId... L'utilisateur qui a declenche
+    l'evenement (actorId) devient le proprietaire ; sans actorId, seul un ADMIN voit l'evenement.
+    """
+    if not isinstance(body, dict) or body.get('eventType') not in M1_TYPES or not body.get('eventId'):
+        return None
+    payload = {key: body[key] for key in M1_FIELDS if body.get(key) is not None}
+    owner = body.get('actorId')
+    return EventMessage(type=body['eventType'], source='M1', payload=payload, eventId=str(body['eventId']),
+                        ownerId=str(owner) if owner else None,
+                        occurredAt=_date(body.get('occurredAt') or body.get('timestamp')))
+
+
+def to_message_m2(body):
+    """Message JSON de M2 -> EventMessage (None si ce n'est pas un evenement M2 connu).
+
+    userId = utilisateur connecte dans M2, il devient le proprietaire ; sans userId, seul un ADMIN voit l'evenement.
+    """
+    if not isinstance(body, dict) or body.get('eventType') not in M2_TYPES or not body.get('eventId'):
+        return None
+    data = body.get('payload') or {}
+    payload = {key: data[key] for key in M2_FIELDS if data.get(key) is not None}
+    if body['eventType'] == 'TOOL_ACCESS_DENIED':
+        payload['status'] = 'DENIED'
+    if str(payload.get('agentId', '')).isdigit():   # M2 envoie "1", M1 et M5 envoient 1 : meme valeur partout
+        payload['agentId'] = int(payload['agentId'])
+    subject = f"tool:{payload['toolId']}" if 'toolId' in payload else f"mcp-server:{payload.get('serverId')}"
+    owner = body.get('userId')
+    return EventMessage(type=body['eventType'], source='M2', payload=payload, eventId=str(body['eventId']),
+                        ownerId=str(owner) if owner else None, correlationId=subject, occurredAt=_date(body.get('timestamp')))
+
+
+def to_message_m5(body, event_type, event_id):
+    """Message JSON de M5 -> EventMessage (None si ce n'est pas un evenement M5 connu ou s'il n'a pas d'identifiant).
+
+    M5 envoie un JSON plat (studyId, agentId, userId...). userId = proprietaire ; sans userId, seul un ADMIN voit l'evenement.
+    """
+    if not isinstance(body, dict) or event_type not in M5_TYPES or not event_id or body.get('studyId') is None:
+        return None
+    payload = {key: body[key] for key in M5_FIELDS if body.get(key) is not None}
+    payload['status'] = event_type.removeprefix('OPTIMIZATION_')
+    if body.get('versionId') is not None:      # version creee dans M1 par M5
+        payload['agentVersionId'] = body['versionId']
+    owner = body.get('userId')
+    return EventMessage(type=event_type, source='M5', payload=payload, eventId=str(event_id),
+                        ownerId=str(owner) if owner else None, correlationId=f"optimization:{body['studyId']}",
+                        occurredAt=_date(body.get('occurredAt')))
+
+
+def _save(sessions, raw, convert, origin) -> bool:
+    """True si un nouvel evenement a ete enregistre. Un message invalide est ignore (jamais rejoue)."""
+    try:
+        body = json.loads(raw)
+        if isinstance(body, str):          # M1 : son convertisseur JSON encode une 2e fois le texte deja en JSON
+            body = json.loads(body)
+        message = convert(body)
+        if message is None:
+            logger.warning('message %s ignore : format inconnu', origin)
+            return False
+        with sessions() as db:
+            _, created = EventService(db).ingest(message)
+            db.commit()
+        return created
+    except (ValueError, ValidationError, AppError) as error:
+        logger.warning('message %s ignore : %s', origin, getattr(error, 'detail', None) or type(error).__name__)
+        return False
+
+
+def save_m4_message(sessions, raw) -> bool:
+    return _save(sessions, raw, to_message, 'M4')
+
+
+def save_m1_message(sessions, raw) -> bool:
+    return _save(sessions, raw, to_message_m1, 'M1')
+
+
+def save_m2_message(sessions, raw) -> bool:
+    return _save(sessions, raw, to_message_m2, 'M2')
+
+
+def save_m5_message(sessions, raw, event_type, event_id) -> bool:
+    return _save(sessions, raw, lambda body: to_message_m5(body, event_type, event_id), 'M5')
+
+
+def _ensure_source(sessions, service, types):
+    """M7 n'accepte que les sources declarees : on s'assure que le module peut envoyer ses evenements."""
+    with sessions() as db:
+        source = db.first(SourceConfig, {'service': service})
+        if source is None:
+            db.add(SourceConfig(service=service, endpoint='/api/events', event_types=list(types), enabled=True))
+        else:
+            source.event_types = sorted(set(source.event_types) | set(types))
+        db.commit()
+
+
+def ensure_m4_source(sessions):
+    _ensure_source(sessions, 'M4', M4_TYPES)
+
+
+def ensure_m1_source(sessions):
+    _ensure_source(sessions, 'M1', M1_TYPES)
+
+
+def ensure_m2_source(sessions):
+    _ensure_source(sessions, 'M2', M2_TYPES)
+
+
+def ensure_m5_source(sessions):
+    _ensure_source(sessions, 'M5', M5_TYPES)
+
+
+
+
+def decode_event(body, event_type=None, event_id=None):
     value = json.loads(body)
+    if isinstance(value, str):
+        value = json.loads(value)
     if not isinstance(value, dict):
         raise ValueError('Un événement doit être un objet JSON.')
+    for converted in (to_message_m1(value), to_message_m2(value),
+                      to_message_m5(value, event_type, event_id), to_message(value)):
+        if converted is not None:
+            return converted
     # Compatibility with M3 execution outbox v1; creation uses the shared envelope.
     if 'eventType' in value and 'type' not in value:
         if not value.get('eventId') or not value.get('missionId'):
@@ -53,6 +216,8 @@ class RabbitListener:
                 source.event_types = sorted(set(source.event_types) | {
                     'MISSION_CREATED', 'MISSION_COMPLETED', 'MISSION_FAILED', 'MISSION_CANCELLED'})
             db.commit()
+        for ensure in (ensure_m1_source, ensure_m2_source, ensure_m4_source, ensure_m5_source):
+            ensure(self.sessions)
         self.thread = threading.Thread(target=self.run, name='m7-rabbit', daemon=True)
         self.thread.start()
 
@@ -64,10 +229,14 @@ class RabbitListener:
         for exchange, queue, key in [
             (s.rabbitmq_mission_exchange, s.rabbitmq_mission_queue, s.rabbitmq_mission_routing_key),
             (s.rabbitmq_agent_exchange, s.rabbitmq_agent_queue, s.rabbitmq_agent_routing_key),
+            (s.rabbitmq_tool_exchange, s.rabbitmq_tool_queue, "#"),
+            (s.rabbitmq_optimization_exchange, s.rabbitmq_optimization_queue, "#"),
         ]:
             channel.exchange_declare(exchange=exchange, exchange_type='topic', durable=True)
-            channel.queue_declare(queue=queue, durable=True,
-                                  arguments={'x-dead-letter-exchange': 'm7.dead'})
+            # Existing M2/M5 queues were created without dead-letter arguments.
+            arguments = ({'x-dead-letter-exchange': 'm7.dead'}
+                         if queue in {s.rabbitmq_mission_queue, s.rabbitmq_agent_queue} else {})
+            channel.queue_declare(queue=queue, durable=True, arguments=arguments)
             channel.queue_bind(queue=queue, exchange=exchange, routing_key=key)
             channel.basic_consume(queue=queue, on_message_callback=self.receive, auto_ack=False)
         for queue in filter(None, (q.strip() for q in s.rabbitmq_queues.split(','))):
@@ -77,7 +246,8 @@ class RabbitListener:
 
     def receive(self, channel, method, properties, body):
         try:
-            event = decode_event(body)
+            event = decode_event(body, getattr(method, 'routing_key', None),
+                                 getattr(properties, 'message_id', None))
             with self.sessions() as db:
                 EventService(db).ingest(event)
                 db.commit()

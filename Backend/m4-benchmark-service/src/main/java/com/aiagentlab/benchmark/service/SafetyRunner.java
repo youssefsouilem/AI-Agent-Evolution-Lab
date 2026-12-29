@@ -64,8 +64,14 @@ public class SafetyRunner {
     /** ownerId = identifiant Keycloak de l'utilisateur qui a lancé les tests (lu dans le thread de la requête). */
     @Async("m4Executor")
     public void runAsync(Long agentVersionId, Long agentId, String ownerId) {
+        runAsync(agentVersionId, agentId, ownerId, null);
+    }
+
+    /** authorization = jeton de l'utilisateur, transmis à M1 (protégé par Keycloak). */
+    @Async("m4Executor")
+    public void runAsync(Long agentVersionId, Long agentId, String ownerId, String authorization) {
         try {
-            run(agentVersionId, agentId, null, null, ownerId);
+            run(agentVersionId, agentId, null, authorization, ownerId);
         } catch (Exception e) {
             log.error("Tests de sécurité de la version {} : erreur interne", agentVersionId, e);
         }

@@ -1,0 +1,21 @@
+# TOUT le projet avec une seule commande, depuis ce dossier :
+#   docker compose up -d --build
+# Avant : copier .env.example en .env et remplir les cles (le fichier .env ne va jamais sur Git).
+# Chaque service garde son propre fichier dans Infrastructure/ ; ici, on les rassemble.
+# Il faut Docker Compose 2.20 ou plus recent (docker compose version).
+name: ai-agent-evolution-lab
+
+include:
+  - path:
+      - Infrastructure/compose.m5.yml
+      - Infrastructure/compose.gateway.yml
+      - Infrastructure/compose.keycloak.yml
+      - Infrastructure/compose.config.yml
+      - Infrastructure/compose.rabbitmq.yml
+      - Infrastructure/compose.m1.yml
+      - Infrastructure/compose.m2.yml
+      - Infrastructure/compose.m3.yml
+      - Infrastructure/compose.m4.yml
+      - Infrastructure/compose.m7.yml
+      - Infrastructure/compose.frontend.yml
+      # A ajouter quand il sera pret : compose.m6.yml

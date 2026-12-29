@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+from threading import Lock
 from typing import Any, Literal, Optional
 
 import optuna
@@ -20,6 +21,10 @@ STORAGE = os.getenv("OPTUNA_STORAGE", "sqlite:///optuna.db")  # en production : 
 ENGINE_KEY = os.getenv("ENGINE_KEY", "")  # secret partagé avec M5 (facultatif en local)
 
 app = FastAPI(title="M5 optimization-engine", version="1.0.0")
+
+# Une seule écriture à la fois dans la base d'Optuna. Sans ce verrou, une étude supprimée pendant sa création laisse
+# un essai orphelin, et l'étude suivante le reprend à la place de ses réglages de départ (SQLite réutilise les numéros).
+LOCK = Lock()
 
 
 def guard(x_engine_key: str = Header(default="")) -> None:
@@ -86,42 +91,45 @@ def health() -> dict:
 @app.post("/studies", dependencies=[Depends(guard)], status_code=201)
 def create_study(body: CreateStudy) -> dict:
     """Crée l'étude (ou la reprend si elle existe déjà). L'essai de départ est injecté une seule fois."""
-    study = optuna.create_study(
-        study_name=name_of(body.studyId), storage=STORAGE, direction="maximize",
-        sampler=make_sampler(body.sampler, body.seed), load_if_exists=True,
-    )
-    resumed = len(study.trials) > 0
-    interrupted = 0
-    for t in study.get_trials(deepcopy=False):  # reprise : les essais restés "en cours" sont abandonnés
-        if t.state == TrialState.RUNNING:
-            study.tell(t.number, state=TrialState.FAIL)
-            interrupted += 1
-    if not resumed:
-        # Gardés dans l'étude : "ask" en a besoin à chaque essai
-        study.set_user_attr("sampler", body.sampler)
-        study.set_user_attr("seed", body.seed)
-        keys = body.searchSpace.keys()
-        study.enqueue_trial({k: v for k, v in body.baselineParams.items() if k in keys})
-    return {"studyId": body.studyId, "resumed": resumed, "interrupted": interrupted, "trials": len(study.trials)}
+    with LOCK:
+        study = optuna.create_study(
+            study_name=name_of(body.studyId), storage=STORAGE, direction="maximize",
+            sampler=make_sampler(body.sampler, body.seed), load_if_exists=True,
+        )
+        resumed = len(study.trials) > 0
+        interrupted = 0
+        for t in study.get_trials(deepcopy=False):  # reprise : les essais restés "en cours" sont abandonnés
+            if t.state == TrialState.RUNNING:
+                study.tell(t.number, state=TrialState.FAIL)
+                interrupted += 1
+        if not resumed:
+            # Gardés dans l'étude : "ask" en a besoin à chaque essai
+            study.set_user_attr("sampler", body.sampler)
+            study.set_user_attr("seed", body.seed)
+            keys = body.searchSpace.keys()
+            study.enqueue_trial({k: v for k, v in body.baselineParams.items() if k in keys})
+        return {"studyId": body.studyId, "resumed": resumed, "interrupted": interrupted, "trials": len(study.trials)}
 
 
 @app.post("/studies/{study_id}/ask", dependencies=[Depends(guard)])
 def ask(study_id: int, body: AskBody) -> dict:
-    study = load(study_id)
-    # Méthode et graine choisies par l'utilisateur. On ajoute le numéro de l'essai, sinon chaque essai aurait le même tirage.
-    seed = study.user_attrs.get("seed")
-    study.sampler = make_sampler(study.user_attrs.get("sampler", "TPE"), None if seed is None else seed + len(study.trials))
-    trial = study.ask(fixed_distributions=distributions(body.searchSpace))
-    return {"trialNumber": trial.number, "params": trial.params}
+    with LOCK:
+        study = load(study_id)
+        # Méthode et graine choisies par l'utilisateur. On ajoute le numéro de l'essai, sinon chaque essai aurait le même tirage.
+        seed = study.user_attrs.get("seed")
+        study.sampler = make_sampler(study.user_attrs.get("sampler", "TPE"), None if seed is None else seed + len(study.trials))
+        trial = study.ask(fixed_distributions=distributions(body.searchSpace))
+        return {"trialNumber": trial.number, "params": trial.params}
 
 
 @app.post("/studies/{study_id}/tell", dependencies=[Depends(guard)])
 def tell(study_id: int, body: TellBody) -> dict:
-    study = load(study_id)
-    if body.state == "FAIL":
-        study.tell(body.trialNumber, state=TrialState.FAIL)
-    else:
-        study.tell(body.trialNumber, body.value)
+    with LOCK:
+        study = load(study_id)
+        if body.state == "FAIL":
+            study.tell(body.trialNumber, state=TrialState.FAIL)
+        else:
+            study.tell(body.trialNumber, body.value)
     if body.log:
         mlflow_logger.log_trial(study_id, body.trialNumber, body.log)
     return {"trialNumber": body.trialNumber, "state": body.state}
@@ -147,7 +155,8 @@ def importance(study_id: int) -> list[dict]:
 
 @app.delete("/studies/{study_id}", dependencies=[Depends(guard)], status_code=204)
 def delete_study(study_id: int) -> None:
-    try:
-        optuna.delete_study(study_name=name_of(study_id), storage=STORAGE)
-    except KeyError:
-        pass
+    with LOCK:
+        try:
+            optuna.delete_study(study_name=name_of(study_id), storage=STORAGE)
+        except KeyError:
+            pass

@@ -29,6 +29,8 @@ Depuis la racine du dépôt :
 .\Infrastructure\rabbitmq\Start-RabbitMQ.ps1
 ```
 
+Le script détecte automatiquement les versions installées sous `C:\Program Files\RabbitMQ Server` ou `%LOCALAPPDATA%\Programs\RabbitMQ`. Pour indiquer un autre emplacement, ajouter `-RabbitHome "C:\chemin\rabbitmq_server-x.y.z"`. Si le service Windows RabbitMQ tourne déjà sans l'interface web, le script active le plugin de gestion et redémarre le service ; dans ce cas, lancer PowerShell en administrateur.
+
 Dans un deuxième terminal, démarrer le consommateur en premier pour déclarer la queue :
 
 ```powershell
@@ -52,7 +54,7 @@ Le workshop utilise un service Windows (`rabbitmq-service start`). Ici, le scrip
 .\Infrastructure\rabbitmq\Stop-RabbitMQ.ps1
 ```
 
-Interface RabbitMQ : http://localhost:15672 ; AMQP : localhost:5672. Identifiants de démonstration locale de l'atelier : `guest` / `guest`. La configuration Windows écoute uniquement sur `127.0.0.1`.
+Interface RabbitMQ : http://localhost:15672 ; identifiants de démonstration locale de l'atelier : `guest` / `guest`. Le port 5672 est AMQP, pas une page web : l'ouvrir dans le navigateur affiche une réponse invalide, ce qui est normal. La configuration Windows écoute uniquement sur `127.0.0.1`.
 
 Sur un autre PC, installer Erlang et RabbitMQ depuis les liens officiels ci-dessous, puis adapter `-RabbitHome` et `-ErlangHome` si les dossiers diffèrent. Ne pas copier les binaires dans Git.
 

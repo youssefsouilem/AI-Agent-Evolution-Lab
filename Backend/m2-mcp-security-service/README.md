@@ -11,7 +11,7 @@ puis l'administrateur active les outils et choisit les agents autorisés. **Tout
 **Avec Docker**, depuis la racine du projet (Keycloak, RabbitMQ et M1 déjà lancés sur le PC) :
 
 ```
-docker compose --env-file .env -f Infrastructure/compose.m5.yml -f Infrastructure/compose.gateway.yml -f Infrastructure/compose.m2.yml up -d --build
+docker compose --env-file .env -f Infrastructure/compose.m5.yml -f Infrastructure/compose.gateway.yml -f Infrastructure/compose.config.yml -f Infrastructure/compose.m2.yml up -d --build
 ```
 
 Le fichier `.env` à la racine doit contenir au moins :

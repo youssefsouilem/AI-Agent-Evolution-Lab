@@ -1,0 +1,17 @@
+# Site React dans Docker : http://localhost:5173
+# Le port reste 5173, car Keycloak accepte la connexion depuis cette adresse.
+services:
+
+  frontend:
+    build: ../Frontend
+    image: ai-lab-frontend:1.0
+    ports:
+      - "5173:80"
+    depends_on:
+      api-gateway:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
