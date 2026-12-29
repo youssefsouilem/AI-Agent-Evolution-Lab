@@ -1,0 +1,256 @@
+{
+  "realm": "ai-lab",
+  "enabled": true,
+  "displayName": "AI Agent Evolution Lab",
+  "accessTokenLifespan": 3600,
+  "rememberMe": true,
+  "registrationAllowed": true,
+  "resetPasswordAllowed": true,
+  "webAuthnPolicyPasswordlessPasskeysEnabled": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "user",
+        "description": "Standard user"
+      },
+      {
+        "name": "admin",
+        "description": "Service administrator"
+      },
+      {
+        "name": "offline_access",
+        "description": "${role_offline-access}"
+      },
+      {
+        "name": "uma_authorization",
+        "description": "${role_uma_authorization}"
+      },
+      {
+        "name": "default-roles-ai-lab",
+        "description": "Roles given to every new user (including Google sign-in)",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "offline_access",
+            "uma_authorization",
+            "user"
+          ],
+          "client": {
+            "account": [
+              "view-profile",
+              "manage-account"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "ai-lab-frontend",
+      "name": "AI Lab Frontend",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "protocol": "openid-connect",
+      "redirectUris": [
+        "http://localhost:5173/*",
+        "http://localhost:5174/*",
+        "http://127.0.0.1:5174/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*##http://localhost:5174/*##http://127.0.0.1:5174/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-agent-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true",
+            "included.custom.audience": "agent-service",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "audience-m7-analytics-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true",
+            "included.custom.audience": "m7-analytics-service",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "audience-m3",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true",
+            "included.custom.audience": "m3-mission-service",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "audience-m1-agent-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true",
+            "included.custom.audience": "m1-agent-service",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email"
+      ]
+    },
+    {
+      "clientId": "m7-frontend",
+      "name": "M7 React",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5177/*",
+        "http://127.0.0.1:5177/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5177",
+        "http://127.0.0.1:5177"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5177/*##http://127.0.0.1:5177/*"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email"
+      ],
+      "protocolMappers": [
+        {
+          "name": "audience-m7",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "m7-analytics-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "m5-optimization-service",
+      "name": "M5 - Optimization Service",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "m5-secret-change-me",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": true,
+      "protocol": "openid-connect"
+    }
+  ],
+  "users": [
+    {
+      "username": "roua",
+      "enabled": true,
+      "email": "rouawerfelli508@gmail.com",
+      "emailVerified": true,
+      "firstName": "Roua",
+      "lastName": "Ouerfelli",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "roua-temp-change-me",
+          "temporary": true
+        }
+      ],
+      "realmRoles": [
+        "user",
+        "default-roles-ai-lab"
+      ]
+    },
+    {
+      "username": "maram",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Maram",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "maram-temp-change-me",
+          "temporary": true
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ]
+    },
+    {
+      "username": "root",
+      "enabled": true,
+      "email": "root@ai-lab.local",
+      "emailVerified": true,
+      "firstName": "Root",
+      "lastName": "Admin",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "root-temp-change-me",
+          "temporary": true
+        }
+      ],
+      "realmRoles": [
+        "user",
+        "admin",
+        "default-roles-ai-lab"
+      ]
+    },
+    {
+      "username": "service-account-m5-optimization-service",
+      "enabled": true,
+      "serviceAccountClientId": "m5-optimization-service",
+      "realmRoles": [
+        "user"
+      ]
+    }
+  ],
+  "defaultRole": {
+    "name": "default-roles-ai-lab"
+  }
+}

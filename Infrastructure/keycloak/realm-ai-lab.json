@@ -4,6 +4,7 @@
   "displayName": "AI Agent Evolution Lab",
   "accessTokenLifespan": 3600,
   "rememberMe": true,
+  "registrationAllowed": true,
   "resetPasswordAllowed": true,
   "webAuthnPolicyPasswordlessPasskeysEnabled": true,
   "roles": {
