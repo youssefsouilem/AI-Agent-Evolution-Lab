@@ -9,7 +9,7 @@ import { errorLabel } from '../../services/benchmarkApi.js'
 export default function ArenaTab({ benchmark: b }) {
   const { runs, launchRun, retryRun, scoreOf, m1Down } = useM4()
   const [picked, setVersionId] = useState(null)
-  const versionId = picked ?? AGENT_VERSIONS[0].id // la liste est remplacée par les vrais agents de M1 quand ils sont chargés
+  const versionId = picked ?? AGENT_VERSIONS[0]?.id // la liste est remplacée par les vrais agents de M1 quand ils sont chargés
   const last = runs.find((r) => r.versionId === versionId && r.benchmarkId === b.id)
   const busy = last && (last.status === 'PENDING' || last.status === 'RUNNING')
   const v = AGENT_VERSIONS.find((a) => a.id === versionId)
@@ -18,7 +18,7 @@ export default function ArenaTab({ benchmark: b }) {
     <>
       <div className="ctl">
         <label className="mu">Version d’agent<br /><VersionSelect value={versionId} onChange={setVersionId} disabled={busy} /></label>
-        <button className="pr" disabled={busy || b.challenges.length === 0} onClick={() => launchRun(b.id, versionId)}>
+        <button className="pr" disabled={busy || !versionId || b.challenges.length === 0} onClick={() => launchRun(b.id, versionId)}>
           {busy ? '⟳ Manche en cours…' : '▶ Lancer une manche'}
         </button>
       </div>

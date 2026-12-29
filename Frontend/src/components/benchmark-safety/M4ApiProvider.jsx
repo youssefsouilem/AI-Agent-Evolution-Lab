@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useToast } from '../common/ToastContext'
-import { useRole } from '../common/RoleContext'
+import { useAuth } from '../common/AuthContext'
 import { M4Context, finalExamCount, requiredExams } from './M4Context.js'
 import { AGENT_VERSIONS } from './mockData.js'
 import * as api from '../../services/benchmarkApi.js'
+import { listAgents } from '../../services/agentApi.js'
 
 const isLive = (r) => r.status === 'PENDING' || r.status === 'RUNNING'
 const safe = (p, fallback) => p.catch(() => fallback)
+let demoRemoved = false // avec le vrai backend, les versions de démonstration ne sont jamais affichées
 
 // Même contrat que M4MockProvider, mais les données viennent du vrai backend M4 (port 8084).
 // Les écrans ne changent pas : ils lisent toujours benchmarks, runs, requests, safety…
 export function M4ApiProvider({ children }) {
   const toast = useToast()
-  const { isAdmin } = useRole()
+  const { isAdmin, user } = useAuth()
+  if (!demoRemoved) { AGENT_VERSIONS.length = 0; demoRemoved = true }
   const [benchmarks, setBenchmarks] = useState([])
   const [runs, setRuns] = useState([])
   const [requests, setRequests] = useState([])
@@ -25,7 +28,7 @@ export function M4ApiProvider({ children }) {
   const warned = useRef(false)
   const [, setAgentsTick] = useState(0)
 
-  api.setIdentity('maram', isAdmin) // envoyé à chaque requête (en-têtes X-User / X-Role)
+  api.setIdentity(user.name, isAdmin) // envoyé à chaque requête (en-têtes X-User / X-Role)
 
   const fail = useCallback((e) => toast(api.apiMessage(e)), [toast])
 
@@ -44,17 +47,15 @@ export function M4ApiProvider({ children }) {
 
   // Vrais agents et vraies versions de M1 (lus par M4 avec Feign) : ils remplacent les versions de démonstration
   const loadAgentVersions = useCallback(async () => {
-    const agents = await api.apiListM1Agents()
+    // L'administrateur voit les agents de tous les utilisateurs, en lecture seule (règle de M1)
+    const agents = isAdmin ? await listAgents({ all: true }) : await api.apiListM1Agents()
     const lists = await Promise.all(agents.map(async (a) => (await safe(api.apiListAgentVersions(a.id), [])).map((v) => ({
-      id: v.id, agentId: a.id, agent: a.name, version: `v${v.versionNumber}`, rate: 0, speed: 0, eco: 50, latencyMs: 0, tokens: 0, weak: null,
+      id: v.id, agentId: a.id, own: !isAdmin || a.ownerId === user.id, agent: a.name, version: `v${v.versionNumber}`, rate: 0, speed: 0, eco: 50, latencyMs: 0, tokens: 0, weak: null,
     }))))
-    const real = lists.flat()
-    if (real.length) {
-      AGENT_VERSIONS.splice(0, AGENT_VERSIONS.length, ...real)
-      setAgentsTick((n) => n + 1)
-      await safe(loadSafety(), null)
-    }
-  }, [loadSafety])
+    AGENT_VERSIONS.splice(0, AGENT_VERSIONS.length, ...lists.flat())
+    setAgentsTick((n) => n + 1)
+    await safe(loadSafety(), null)
+  }, [loadSafety, isAdmin, user.id])
   useEffect(() => { safe(loadAgentVersions(), null) }, [loadAgentVersions])
   useEffect(() => { api.apiListSafetyTests().then(setSafetyCases).catch(() => {}) }, [])
 
@@ -168,7 +169,7 @@ export function M4ApiProvider({ children }) {
   })
 
   const value = {
-    benchmarks, runs, requests, m1Down, attempt: null, safety, ranking, online,
+    me: user.name, benchmarks, runs, requests, m1Down, attempt: null, safety, ranking, online,
     pendingCount: requests.filter((r) => r.status === 'PENDING').length,
     launchRun, retryRun, deleteRun, scoreOf, addBenchmark, updateBenchmark, addChallenge, toggleSplit, deleteBenchmark, requestAction, decide, runSafety, safetyCases, safetyRunning,
   }

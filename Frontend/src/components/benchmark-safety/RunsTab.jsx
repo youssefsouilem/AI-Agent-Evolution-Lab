@@ -10,11 +10,11 @@ const FILTERS = [['all', 'Toutes'], ['live', 'En cours'], ['COMPLETED', 'Termin�
 
 // Onglet « Manches » : toutes les manches de CE benchmark (remplace les anciennes pages Manches et Historique)
 export default function RunsTab({ benchmark: b }) {
-  const { runs, retryRun, scoreOf, m1Down } = useM4()
+  const { runs, retryRun, scoreOf, m1Down, me } = useM4()
   const { isAdmin } = useRole()
   const [filter, setFilter] = useState('all')
   const [origin, setOrigin] = useState('all')
-  const mine = runs.filter((r) => r.benchmarkId === b.id && (isAdmin || r.user === 'maram'))
+  const mine = runs.filter((r) => r.benchmarkId === b.id && (isAdmin || r.user === me))
   const isLive = (r) => r.status === 'PENDING' || r.status === 'RUNNING'
   const matchStatus = (r, f) => f === 'all' || (f === 'live' ? isLive(r) : r.status === f)
   const matchOrigin = (r) => origin === 'all' || r.origin === origin
@@ -27,7 +27,7 @@ export default function RunsTab({ benchmark: b }) {
 
   return (
     <>
-      {study && (
+      {study?.studyTotal && (
         <div className="rule" role="status" aria-label="Étude M5">
           <b>Étude M5 #{study.studyId} : essai {study.trial} sur {study.studyTotal}</b>
           <div className="br" style={{ marginTop: 6 }}><i style={{ width: `${(study.trial / study.studyTotal) * 100}%` }} /></div>

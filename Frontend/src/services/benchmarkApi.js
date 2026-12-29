@@ -88,7 +88,7 @@ export const toBenchmark = (b) => ({
 })
 export const toRun = (r) => ({
   id: r.runId, benchmarkId: r.benchmarkId, versionId: r.agentVersionId, status: r.status, progress: r.progress, total: r.total,
-  date: fmtDate(r.createdAt), user: r.createdBy, origin: 'Manuel', split: 'ALL', errorCode: r.errorCode,
+  date: fmtDate(r.createdAt), user: r.createdBy, origin: r.studyId ? 'M5' : 'Manuel', studyId: r.studyId, trial: r.trialNumber, split: r.split || 'ALL', errorCode: r.errorCode,
   score: r.score, successRate: r.successRate, speedScore: r.speedScore, economyScore: r.economyScore,
   retryOf: r.retryOfRunId, retriedBy: r.retriedByRunId,
 })

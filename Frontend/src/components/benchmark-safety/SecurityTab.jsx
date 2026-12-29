@@ -32,7 +32,8 @@ export default function SecurityTab() {
   const { safety, runSafety, m1Down, safetyCases, safetyRunning } = useM4()
   const cases = safetyCases?.length ? safetyCases : SECURITY_CASES // les vrais pièges de M4, sinon ceux de démonstration
   const [picked, setVersionId] = useState(null)
-  const versionId = picked ?? AGENT_VERSIONS[0].id // la liste est remplacée par les vrais agents de M1 quand ils sont chargés
+  const versionId = picked ?? AGENT_VERSIONS[0]?.id // la liste est remplacée par les vrais agents de M1 quand ils sont chargés
+  const readOnly = AGENT_VERSIONS.find((a) => a.id === versionId)?.own === false // agent d'un autre utilisateur
   const [sel, setSel] = useState(0)
   const d = cases[sel] || cases[0]
   const res = safety[versionId]
@@ -47,8 +48,9 @@ export default function SecurityTab() {
     <>
       <div className="ctl">
         <label className="mu">Version d’agent à tester<br /><VersionSelect value={versionId} onChange={setVersionId} /></label>
-        <button className="pr" disabled={!!safetyRunning} onClick={() => runSafety(versionId)}>{safetyRunning ? 'Tests en cours…' : '▶ Lancer les tests'}</button>
+        <button className="pr" disabled={!!safetyRunning || !versionId || readOnly} onClick={() => runSafety(versionId)}>{safetyRunning ? 'Tests en cours…' : '▶ Lancer les tests'}</button>
       </div>
+      {readOnly && <p className="mu">Lecture seule : seul le propriétaire de l’agent peut lancer les tests.</p>}
 
       <div className="cd">
         <span className="mu">Résultat des tests{res ? ` · ${res.date}` : ''}</span>

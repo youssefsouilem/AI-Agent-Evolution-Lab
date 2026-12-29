@@ -9,7 +9,7 @@ import java.util.Map;
  * Corps de POST /api/benchmarks/runs.
  * Deux formats acceptés : celui de M4 {benchmarkId, agentVersionId} et celui de M5
  * {benchmarkId, agentId, baseVersionId, params, split, studyId, trialNumber}.
- * Les champs propres à M5 (agentId, params, split, studyId, trialNumber) sont acceptés mais pas encore utilisés.
+ * studyId et trialNumber servent à afficher l'origine de la manche (étude M5, essai).
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record StartRunRequest(@NotNull Long benchmarkId, Long agentVersionId, Long baseVersionId, Long agentId,

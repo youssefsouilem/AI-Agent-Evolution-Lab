@@ -141,7 +141,7 @@ function M4MockProvider({ children }) {
   }
 
   const value = {
-    benchmarks, runs, requests, m1Down, setM1Down, attempt, safety, ranking, online: true,
+    me: 'maram', benchmarks, runs, requests, m1Down, setM1Down, attempt, safety, ranking, online: true,
     pendingCount: requests.filter((r) => r.status === 'PENDING').length,
     launchRun, retryRun, deleteRun, scoreOf, addBenchmark, updateBenchmark, addChallenge, toggleSplit, deleteBenchmark, requestAction, decide, runSafety,
   }

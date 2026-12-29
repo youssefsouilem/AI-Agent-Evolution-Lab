@@ -7,6 +7,7 @@ export default function VersionSelect({ value, onChange, width = 270, disabled, 
   const agents = [...new Set(list.map((a) => a.agent))]
   return (
     <select value={value} disabled={disabled} style={{ width }} onChange={(e) => onChange(+e.target.value)}>
+      {!agents.length && <option>Aucune version d’agent</option>}
       {agents.map((name) => (
         <optgroup key={name} label={name}>
           {list.filter((a) => a.agent === name).map((a) => (
