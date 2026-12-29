@@ -76,8 +76,11 @@ public class SecurityConfig {
     /** Vérifie la signature du jeton avec les clés publiques de Keycloak (téléchargées au premier appel). */
     @Bean
     @ConditionalOnProperty(name = "security.enabled", havingValue = "true")
-    JwtDecoder jwtDecoder(@Value("${security.issuer-uri:${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/ai-lab}}") String issuer) {
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(issuer + "/protocol/openid-connect/certs").build();
+    JwtDecoder jwtDecoder(@Value("${security.issuer-uri:${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/ai-lab}}") String issuer,
+                          @Value("${KEYCLOAK_JWKS_URL:}") String jwksUrl) {
+        // Dans Docker, "localhost" est le conteneur lui-meme : KEYCLOAK_JWKS_URL donne alors l'adresse des cles.
+        String keys = jwksUrl.isBlank() ? issuer + "/protocol/openid-connect/certs" : jwksUrl;
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(keys).build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer)));
         return decoder;
     }
