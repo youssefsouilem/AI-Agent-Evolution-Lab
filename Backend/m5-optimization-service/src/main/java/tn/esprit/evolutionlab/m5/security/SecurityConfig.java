@@ -3,6 +3,7 @@ package tn.esprit.evolutionlab.m5.security;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -28,7 +29,11 @@ public class SecurityConfig {
         http.csrf(c -> c.disable())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
+                    // Relire la configuration centralisée : réservé à l'administrateur
+                    .requestMatchers(HttpMethod.POST, "/actuator/refresh").hasRole("ADMIN")
                     .requestMatchers("/actuator/**").permitAll()
+                    // Message de l'atelier Config Server (aucune donnée sensible)
+                    .requestMatchers(HttpMethod.GET, "/welcome").permitAll()
                     // Documentation Swagger, ouverte pour pouvoir tester avec le bouton "Authorize"
                     .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                     // Routes administrateur : rôle ADMIN (vérifié aussi par @PreAuthorize dans le contrôleur)
