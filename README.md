@@ -51,9 +51,10 @@ ESPRIT, 2026-2027. Seven microservices, one React website, one shared infrastruc
 |---|---|---|---|
 | M1 | `agent.events` | `AGENT_CREATED`, `AGENT_EXECUTED`, `AGENT_EXECUTION_FAILED` | Yes |
 | M2 | `m2.events` | `TOOL_EXECUTED`, `TOOL_ACCESS_DENIED`, `TOOL_PERMISSIONS_UPDATED` | Yes |
-| M3 | `mission.events` | `MISSION_COMPLETED`, `MISSION_FAILED` | Not yet |
+| M3 | `mission.events` | `MISSION_CREATED`, `MISSION_COMPLETED`, `MISSION_FAILED` | Yes |
 | M4 | `benchmarkQueue` | `BATTLE_EVALUATED`, `SAFETY_TEST_COMPLETED` | Yes |
 | M5 | `m5.events` | `OPTIMIZATION_CREATED`, `OPTIMIZATION_COMPLETED`, `OPTIMIZATION_APPLIED` | Yes |
+| M6 | `m6.events` | `ANOMALY_DETECTED` | Yes |
 
 ## Team
 
@@ -79,7 +80,7 @@ ESPRIT, 2026-2027. Seven microservices, one React website, one shared infrastruc
 | M3 | `m3-mission-service` | 8083 | MySQL |
 | M4 | `m4-benchmark-service` | 8084 | MySQL |
 | M5 | `m5-optimization-service` | 8085 | PostgreSQL |
-| M6 | `AnomalyDetection` | 8086 | H2 (file) |
+| M6 | `m6-anomaly-detection` | 8086 | H2 (file) |
 | M7 | `m7-analytics-service` | 8087 | MongoDB |
 
 | Python engine | Folder in `Backend/` | Port |
@@ -96,7 +97,7 @@ ESPRIT, 2026-2027. Seven microservices, one React website, one shared infrastruc
 
 ## Getting started (Windows, PowerShell)
 
-**Needed:** Git and Docker Desktop (Docker Compose 2.20 or newer). M6 is not in Docker yet, so it also needs Java 17.
+**Needed:** Git and Docker Desktop (Docker Compose 2.20 or newer).
 
 Run every command from the project root.
 
@@ -124,7 +125,7 @@ M5_CLIENT_SECRET=m5-secret-change-me
 docker compose up -d --build
 ```
 
-This starts the website, Keycloak, the Gateway, Eureka, Config Server, RabbitMQ, M1 to M5, M7, their databases and their Python engines. The first build takes several minutes. Then open http://localhost:5173.
+This starts the website, Keycloak, the Gateway, Eureka, Config Server, RabbitMQ, M1 to M7, their databases and their Python engines. The first build takes several minutes. Then open http://localhost:5173.
 
 ```powershell
 docker compose ps
@@ -133,20 +134,20 @@ docker compose logs -f m5-optimization-service
 
 The list of files is in [docker-compose.yml](docker-compose.yml). Each service keeps its own file in `Infrastructure/`.
 
-### 4. Start M6
+### 4. Automatic missions (optional)
 
-```powershell
-.\start-all.ps1 -SkipInfra -Skip config,eureka,gateway,frontend,m1,m2,m3,m3-engine,m4,m5,m5-engine,m7
+The "Automatic AI" mode of M3 needs an agent that plans the missions. Create an active agent in M1 with a Groq model, then add its ids to `.env` and run `docker compose up -d m3`:
+
+```properties
+M3_AI_ROUTER_AGENT_ID=agent-id
+M3_AI_ROUTER_VERSION_ID=version-id
 ```
 
-M6 opens its own window, and its log is in `logs\`. Without M6, missions run but their result stays in `PENDING_MONITORING`.
-
-The M6 Python engine is optional: without it, M6 uses its rules only. See its [README](Backend/ai-services/m6-anomaly-engine/README.md).
+Only the owner of this agent can use the automatic mode. The other modes work without it.
 
 ### 5. Stop
 
 ```powershell
-.\stop-all.ps1
 docker compose stop
 ```
 
@@ -209,7 +210,7 @@ Main fields of the answer (more than 30 seconds: slow, but not blocking):
 | M4 | M5 loses the trial and continues. After 3 failures in a row, the study is `FAILED` and can be restarted |
 | M6 | The mission stays in `PENDING_MONITORING`: the answer is not published |
 | M7 | The other services continue. RabbitMQ keeps the messages until M7 is back |
-| RabbitMQ | M1 and M5 keep their events in their database and send them later. M2 and M4 write a warning and continue |
+| RabbitMQ | M1, M3, M5 and M6 keep their events in their database and send them later. M2 and M4 write a warning and continue |
 
 ## Repository structure
 

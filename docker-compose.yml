@@ -16,6 +16,6 @@ include:
       - Infrastructure/compose.m2.yml
       - Infrastructure/compose.m3.yml
       - Infrastructure/compose.m4.yml
+      - Infrastructure/compose.m6.yml
       - Infrastructure/compose.m7.yml
       - Infrastructure/compose.frontend.yml
-      # A ajouter quand il sera pret : compose.m6.yml

@@ -40,7 +40,7 @@ public class ApiGatewayApplication {
                                 "/api/monitoring", "/api/monitoring/**")
                         .uri("lb://m3-mission-service"))
                 // M4 - Benchmarks
-                .route("m4-benchmark", r -> r.path("/api/benchmarks", "/api/benchmarks/**")
+                .route("m4-benchmark", r -> r.path("/api/benchmarks", "/api/benchmarks/**", "/api/evaluations")
                         .uri("lb://m4-benchmark-service"))
             // M4 - Sécurité, tests de sécurité et demandes
                 .route("m4-safety", r -> r.path("/api/safety-tests", "/api/safety-tests/**",

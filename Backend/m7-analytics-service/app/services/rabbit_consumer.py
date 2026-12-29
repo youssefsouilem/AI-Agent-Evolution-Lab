@@ -29,6 +29,7 @@ M5_TYPES = ['OPTIMIZATION_CREATED', 'OPTIMIZATION_COMPLETED', 'OPTIMIZATION_FAIL
             'OPTIMIZATION_APPLIED']
 M5_FIELDS = ('studyId', 'name', 'agentId', 'benchmarkId', 'bestTrialNumber', 'score', 'stopReason', 'reason', 'activated')
 BATTLE_FIELDS = ('runId', 'benchmarkId', 'agentVersionId', 'status', 'score', 'errorCode')
+M6_TYPES = ['ANOMALY_DETECTED']
 SAFETY_FIELDS = ('agentVersionId', 'type', 'verdict', 'errorCode', 'engine')
 
 
@@ -109,6 +110,19 @@ def to_message_m5(body, event_type, event_id):
                         occurredAt=_date(body.get('occurredAt')))
 
 
+def to_message_m6(body):
+    """Message JSON de M6 -> EventMessage (None si ce n'est pas un evenement M6 connu).
+
+    M6 ne connait pas l'utilisateur de la mission : seul un ADMIN voit l'evenement.
+    """
+    if (not isinstance(body, dict) or body.get('producer') != 'M6'
+            or body.get('eventType') not in M6_TYPES or not body.get('eventId')):
+        return None
+    return EventMessage(type=body['eventType'], source='M6', payload=body.get('payload') or {},
+                        eventId=str(body['eventId']), correlationId=body.get('correlationId'),
+                        occurredAt=_date(body.get('occurredAt')))
+
+
 def _save(sessions, raw, convert, origin) -> bool:
     """True si un nouvel evenement a ete enregistre. Un message invalide est ignore (jamais rejoue)."""
     try:
@@ -171,6 +185,10 @@ def ensure_m5_source(sessions):
     _ensure_source(sessions, 'M5', M5_TYPES)
 
 
+def ensure_m6_source(sessions):
+    _ensure_source(sessions, 'M6', M6_TYPES)
+
+
 
 
 def decode_event(body, event_type=None, event_id=None):
@@ -179,7 +197,7 @@ def decode_event(body, event_type=None, event_id=None):
         value = json.loads(value)
     if not isinstance(value, dict):
         raise ValueError('Un événement doit être un objet JSON.')
-    for converted in (to_message_m1(value), to_message_m2(value),
+    for converted in (to_message_m1(value), to_message_m2(value), to_message_m6(value),
                       to_message_m5(value, event_type, event_id), to_message(value)):
         if converted is not None:
             return converted
@@ -216,7 +234,7 @@ class RabbitListener:
                 source.event_types = sorted(set(source.event_types) | {
                     'MISSION_CREATED', 'MISSION_COMPLETED', 'MISSION_FAILED', 'MISSION_CANCELLED'})
             db.commit()
-        for ensure in (ensure_m1_source, ensure_m2_source, ensure_m4_source, ensure_m5_source):
+        for ensure in (ensure_m1_source, ensure_m2_source, ensure_m4_source, ensure_m5_source, ensure_m6_source):
             ensure(self.sessions)
         self.thread = threading.Thread(target=self.run, name='m7-rabbit', daemon=True)
         self.thread.start()
@@ -231,11 +249,15 @@ class RabbitListener:
             (s.rabbitmq_agent_exchange, s.rabbitmq_agent_queue, s.rabbitmq_agent_routing_key),
             (s.rabbitmq_tool_exchange, s.rabbitmq_tool_queue, "#"),
             (s.rabbitmq_optimization_exchange, s.rabbitmq_optimization_queue, "#"),
+            (s.rabbitmq_exchange, s.rabbitmq_queue, "anomaly.#"),
         ]:
             channel.exchange_declare(exchange=exchange, exchange_type='topic', durable=True)
             # Existing M2/M5 queues were created without dead-letter arguments.
             arguments = ({'x-dead-letter-exchange': 'm7.dead'}
                          if queue in {s.rabbitmq_mission_queue, s.rabbitmq_agent_queue} else {})
+            if queue == s.rabbitmq_queue:   # memes reglages que RabbitMQConfig dans M6
+                arguments = {'x-dead-letter-exchange': s.rabbitmq_dead_letter_exchange,
+                             'x-dead-letter-routing-key': s.rabbitmq_dead_letter_queue}
             channel.queue_declare(queue=queue, durable=True, arguments=arguments)
             channel.queue_bind(queue=queue, exchange=exchange, routing_key=key)
             channel.basic_consume(queue=queue, on_message_callback=self.receive, auto_ack=False)

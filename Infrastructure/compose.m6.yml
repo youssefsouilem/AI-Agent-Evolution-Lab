@@ -33,6 +33,7 @@ services:
       - "127.0.0.1:${M6_API_PORT:-8086}:8086"
     environment:
       SERVER_PORT: 8086
+      CONFIG_SERVER_URL: http://config-server:8888
       ANOMALY_ENGINE_ENABLED: "true"
       ANOMALY_ENGINE_BASE_URL: http://m6-anomaly-engine:8000
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${M6_EUREKA_URL:-http://eureka-server:8761/eureka/}
@@ -50,6 +51,8 @@ services:
       - m6_anomaly_data:/app/data
     depends_on:
       m6-anomaly-engine:
+        condition: service_healthy
+      config-server:
         condition: service_healthy
       eureka-server:
         condition: service_started
