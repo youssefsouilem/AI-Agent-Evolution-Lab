@@ -1,0 +1,21 @@
+# RabbitMQ pour toute l'equipe : un seul serveur de messages.
+# Page de gestion : http://localhost:15672 (guest / guest)
+services:
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    # Nom fixe : RabbitMQ range ses donnees sous ce nom
+    hostname: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+volumes:
+  rabbitmq_data:

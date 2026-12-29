@@ -3,7 +3,7 @@ package tn.esprit.agentservice.client;
 import org.springframework.cloud.openfeign.FeignClient;
 
 @FeignClient(
-        name = "tool-service",
+        name = "m2-mcp-security-service",
         contextId = "eurekaToolClient",
         configuration = OpenFeignConfig.class
 )

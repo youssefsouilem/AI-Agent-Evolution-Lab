@@ -14,36 +14,18 @@ $env:M1_DEMO_SEED = "true"
 
 ### Run M1 with Docker
 
-From the repository root, copy `.env.example` to `.env` if you want to customize local settings. Start M1 with the shared infrastructure and the existing Eureka/Gateway Compose files:
+From the repository root, copy `.env.example` to `.env` and add your provider keys. Then start M1 with the shared services it needs (Keycloak, Eureka, Config Server, RabbitMQ):
 
 ```powershell
-Copy-Item .env.example .env
-docker compose --env-file .env -p ai-agent-evolution-lab `
-  -f Infrastructure/compose.infra.yml `
-  -f Infrastructure/compose.m5.yml `
-  -f Infrastructure/compose.gateway.yml `
-  -f Infrastructure/compose.m1.yml config --quiet
-docker compose --env-file .env -p ai-agent-evolution-lab `
-  -f Infrastructure/compose.infra.yml `
-  -f Infrastructure/compose.m5.yml `
-  -f Infrastructure/compose.gateway.yml `
-  -f Infrastructure/compose.m1.yml up --build -d
-docker compose --env-file .env -p ai-agent-evolution-lab `
-  -f Infrastructure/compose.infra.yml `
-  -f Infrastructure/compose.m5.yml `
-  -f Infrastructure/compose.gateway.yml `
-  -f Infrastructure/compose.m1.yml ps
+docker compose up -d --build m1-agent-service
+docker compose ps
 ```
 
-This stack reuses the existing Eureka server and API Gateway; `compose.m1.yml` defines only M1. M1 is at `http://localhost:8081`, Keycloak at `http://localhost:8180`, Eureka at `http://localhost:8761`, the Gateway at `http://localhost:8089`, and RabbitMQ Management at `http://localhost:15672` (`guest` / `guest` by default). M1 uses the Keycloak-backed `prod` profile by default. To run the local RabbitMQ event smoke test below with simulated identity, start only M1 with the `dev` profile:
+`Infrastructure/compose.m1.yml` defines only M1; the root `docker-compose.yml` adds the shared services. M1 is at `http://localhost:8081`, Keycloak at `http://localhost:8180`, Eureka at `http://localhost:8761`, the Gateway at `http://localhost:8089`, and RabbitMQ Management at `http://localhost:15672` (`guest` / `guest` by default). M1 uses the Keycloak-backed `prod` profile by default. To run the local RabbitMQ event smoke test below with simulated identity, start M1 with the `dev` profile:
 
 ```powershell
 $env:M1_SPRING_PROFILES_ACTIVE = "dev"
-docker compose --env-file .env -p ai-agent-evolution-lab `
-  -f Infrastructure/compose.infra.yml `
-  -f Infrastructure/compose.m5.yml `
-  -f Infrastructure/compose.gateway.yml `
-  -f Infrastructure/compose.m1.yml up --build -d m1-agent-service
+docker compose up -d --build m1-agent-service
 Remove-Item Env:M1_SPRING_PROFILES_ACTIVE
 ```
 
@@ -67,9 +49,9 @@ $messages | Select-Object routing_key, payload
 
 In RabbitMQ Management, inspect the `agent.events` exchange and the `m1.agent-events.audit` queue. The audit queue retains the event until a consumer acknowledges it. M1 uses embedded file-backed H2, not a database server; the `m1-data` named volume persists its database. The shared `rabbitmq_data` volume persists RabbitMQ data.
 
-To verify that a broker outage does not fail agent creation, stop only RabbitMQ using the same Compose file list with `stop rabbitmq`, create another agent using the same POST command, and confirm the request returns normally. M1 logs a RabbitMQ delivery error and retains the outbox event for retry. Restart RabbitMQ with the same file list and `start rabbitmq`; the dispatcher will retry it.
+To verify that a broker outage does not fail agent creation, stop only RabbitMQ with `docker compose stop rabbitmq`, create another agent using the same POST command, and confirm the request returns normally. M1 logs a RabbitMQ delivery error and retains the outbox event for retry. Restart RabbitMQ with `docker compose start rabbitmq`; the dispatcher will retry it.
 
-Troubleshooting: use the same Compose file list with `logs m1-agent-service rabbitmq keycloak eureka-server`; wait for M1, RabbitMQ, Keycloak, and Eureka to be healthy or running in `ps`; check that the required host ports are available. To stop the stack without deleting data, use the same file list with `down`. Avoid `down -v` unless you intend to delete the M1 database, RabbitMQ data, and Keycloak realm state.
+Troubleshooting: use `docker compose logs m1-agent-service rabbitmq keycloak eureka-server`; wait for M1, RabbitMQ, Keycloak, and Eureka to be healthy or running in `ps`; check that the required host ports are available. To stop the stack without deleting data, use `docker compose down`. Avoid `down -v` unless you intend to delete the M1 database, RabbitMQ data, and Keycloak realm state.
 
 Production uses a stateless Keycloak JWT resource server and is the default profile. The `dev` profile is opt-in and uses simulated identity headers; it is not Keycloak authentication. Configure `KEYCLOAK_ISSUER_URI` to the realm issuer and set provider keys in the host/container environment before starting the service. Keys are read from the environment for provider calls; never add a key to source files, application properties, HTTP examples, logs, or container images.
 

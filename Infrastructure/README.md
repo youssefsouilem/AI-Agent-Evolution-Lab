@@ -2,53 +2,33 @@
 
 This folder is shared by all team members. Service-specific Compose files are additive: do not replace the shared Compose file with a personal one.
 
-- `docker-compose.yml`: M1, Keycloak, le broker RabbitMQ commun et EventLogging (profil `notifications`).
-- `compose.m3.yml`: M3 Spring Boot, sa base MySQL et LangGraph ; réutilise le broker commun.
+- `compose.*.yml`: un fichier par service, réunis par `docker-compose.yml` à la racine du projet.
+- `docker-compose.yml`: ancienne pile (M1, Keycloak, RabbitMQ, EventLogging avec le profil `notifications`), à ne pas lancer en même temps que celle de la racine.
+- `compose.m3.yml`: M3 Spring Boot, sa base MySQL et LangGraph ; réutilise les services communs.
 - `rabbitmq/`: configuration Windows, démarrage/arrêt et guide adapté à l'atelier de notifications.
-- `.env.m3.example`: non-secret example for the M3 Compose variables; copy to `.env.m3` locally and edit the placeholders. Never commit `.env.m3`.
+- `.env.m3.example`: non-secret example for the M3 Compose variables; copy only the lines you need to `.env`, which is never committed.
 - `config-repository/m3-mission-service.properties`: M3 sample for the team's Config Server repository; its presence here does not start Config Server.
 - `keycloak/`: existing shared realm and instructions, preserved unchanged.
 
-## Start M3 only
+## Start everything
 
-From this folder (with Docker Desktop running):
-
-```powershell
-# First setup only: do not overwrite an existing private .env.m3.
-Copy-Item .env.m3.example .env.m3
-# Edit .env.m3: replace password and internal-token placeholders.
-docker compose --env-file .env.m3 -f compose.m3.yml config --quiet
-docker compose --env-file .env.m3 -f compose.m3.yml up --build -d
-```
-
-M3 API: http://localhost:8083. MySQL: localhost:3307. LangGraph is internal to Docker. Stop an existing local M3 on 8083 before starting this container. The Compose database is separate from the original local MySQL database; no data was migrated.
-
-Inspect or stop without deleting the stored data:
+From the project root, after copying `.env.example` to `.env`:
 
 ```powershell
-docker compose --env-file .env.m3 -f compose.m3.yml ps
-docker compose --env-file .env.m3 -f compose.m3.yml logs -f m3 m3-orchestrator
-docker compose --env-file .env.m3 -f compose.m3.yml down
+docker compose up -d --build
 ```
 
-## Combine with the existing team services
+The root `docker-compose.yml` gathers the files of this folder. To start one service with what it needs, add its name, for example `docker compose up -d --build m3`.
 
-Use the same Compose project and file list consistently for start, logs and stop:
+## M3 in Docker
 
-```powershell
-docker compose --env-file .env.m3 -f docker-compose.yml -f compose.m3.yml config --quiet
-docker compose --env-file .env.m3 -f docker-compose.yml -f compose.m3.yml up --build -d
-```
+M3 API: http://localhost:8083. MySQL: localhost:3307. LangGraph is internal to Docker. By default M3 uses the real M1 agents, Eureka, Config Server and Keycloak. The container database is separate from a local MySQL database; no data is migrated.
 
-Pour démarrer également le consommateur texte EventLogging, ajouter `--profile notifications` avant `up` et définir `M3_NOTIFICATIONS_ENABLED=true` dans `.env.m3`.
+Every `M3_...` variable has a default value. To change one, add only that line to `.env` (names in `.env.m3.example`, whose values are for a standalone run with simulated agents).
 
-Configure the existing M1/Keycloak services according to their own guide. M3 Compose inputs have an `M3_` prefix so enabling M3 discovery or changing its credentials does not change M1 settings. Inside the Java/Python containers the original application environment-variable names are retained.
+M3 waits for the M6 check before it publishes a result: without M6, the execution stays in `PENDING_MONITORING`.
 
-M3 defaults to mock agents with external integrations disabled. For actual M1 integration configure both `M3_M1_ENABLED=true` and `M3_M1_MODE=real`, plus the URL/token required by the agreed contract. When using the combined network, `M3_M1_BASE_URL=http://agent-service:8081` reaches the existing M1 Compose service. This organization change does not certify API-contract compatibility or provide login credentials.
-
-Le broker commun se démarre depuis `docker-compose.yml`. Pour l'atelier texte M3 → EventLogging, voir [rabbitmq/README.md](rabbitmq/README.md), activer le profil Compose `notifications` et définir `M3_NOTIFICATIONS_ENABLED=true` pour M3. `M3_EVENTS_ENABLED` concerne l'outbox JSON existante et reste distinct. Aucun broker personnel M3 supplémentaire n'est démarré.
-
-No frontend container is added: the shared Frontend has no Dockerfile. Start the team's frontend separately; no frontend files were replaced during the M3 migration.
+Pour l'atelier texte M3 → EventLogging, voir [rabbitmq/README.md](rabbitmq/README.md) et définir `M3_NOTIFICATIONS_ENABLED=true`. `M3_EVENTS_ENABLED` concerne l'outbox JSON et reste distinct.
 
 ## Adding another member's work
 
