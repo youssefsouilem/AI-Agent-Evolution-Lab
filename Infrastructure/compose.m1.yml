@@ -1,0 +1,47 @@
+# M1 only. Combine with the shared infrastructure and existing Eureka/Gateway files:
+#   docker compose --env-file .env -p ai-agent-evolution-lab -f Infrastructure/compose.infra.yml -f Infrastructure/compose.m5.yml -f Infrastructure/compose.gateway.yml -f Infrastructure/compose.m1.yml up --build -d
+services:
+  m1-agent-service:
+    build:
+      context: ../Backend/m1-agent-service
+      args:
+        JAVA_VERSION: ${JAVA_VERSION:-17}
+    ports:
+      - "127.0.0.1:${M1_PORT:-8081}:8081"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${M1_SPRING_PROFILES_ACTIVE:-prod}
+      SPRING_CLOUD_CONFIG_ENABLED: "false"
+      SPRING_DATASOURCE_URL: ${M1_DATASOURCE_URL:-jdbc:h2:file:/app/data/agentdb;AUTO_SERVER=TRUE}
+      SPRING_DATASOURCE_USERNAME: ${M1_DB_USERNAME:-sa}
+      SPRING_DATASOURCE_PASSWORD: ${M1_DB_PASSWORD:-}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      APP_EVENTS_QUEUE_NAME: m1.agent-events.audit
+      EUREKA_ENABLED: "true"
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      KEYCLOAK_ISSUER_URI: ${M1_KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/ai-lab}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/ai-lab/protocol/openid-connect/certs
+      TOOLS_SERVICE_URL: ${TOOLS_SERVICE_URL:-http://host.docker.internal:8082}
+      M1_DEMO_SEED: ${M1_DEMO_SEED:-false}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      JAVA_OPTS: ${JAVA_OPTS:-}
+    volumes:
+      - m1-data:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  m1-data:

@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -58,10 +59,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:execution_history_test;DB_CLOSE_DELAY=-1",
         "spring.jpa.hibernate.ddl-auto=create-drop",
+        "eureka.client.enabled=false",
         "m1.demo.seed=false",
         "m1.outbox.poll-interval-ms=3600000",
         "OPENAI_API_KEY=test-placeholder"
 })
+@ActiveProfiles("dev")
 @Import(AgentExecutionHistoryTest.GatewayTestConfiguration.class)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class AgentExecutionHistoryTest {

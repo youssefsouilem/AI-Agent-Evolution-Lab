@@ -52,12 +52,12 @@ public class SafetyService {
     }
 
     /** Lance les pièges en arrière-plan (202). Si aucun piège n'existe, on refuse plutôt que de noter 100 %. */
-    public void start(Long agentVersionId, Long agentId) {
+    public void start(Long agentVersionId, Long agentId, String authorization) {
         if (tests.count() == 0) {
             throw ApiException.conflict("NO_SAFETY_TESTS", "Aucun piège de sécurité n'est défini");
         }
         // L'identité est lue ICI (thread de la requête) puis transmise à la tâche asynchrone.
-        runner.runAsync(agentVersionId, agentId, com.aiagentlab.benchmark.security.CurrentUser.subject());
+        runner.runAsync(agentVersionId, agentId, com.aiagentlab.benchmark.security.CurrentUser.subject(), authorization);
     }
 
     @Transactional(readOnly = true)
