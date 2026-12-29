@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     # M5 publie dans l'exchange topic `m5.events` (cle = type d'evenement) : M7 cree aussi sa propre file.
     rabbitmq_optimization_exchange: str = 'm5.events'
     rabbitmq_optimization_queue: str = 'm7.optimization.events'
+    # M2 publie dans l'exchange topic `m2.events` (outils MCP et permissions).
+    rabbitmq_tool_exchange: str = 'm2.events'
+    rabbitmq_tool_queue: str = 'm7.tool.events'
     app_host: str = '127.0.0.1'
     app_port: int = 8087
     api_root_path: str = '/m7'

@@ -10,6 +10,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 
 /**
@@ -33,6 +36,7 @@ public class EventPublisher {
         event.put("eventType", eventType);
         event.put("source", "M2");
         event.put("timestamp", Instant.now().toString());
+        event.put("userId", currentUserId());       // M7 montre l'événement à son propriétaire
         event.put("payload", payload);
 
         String message = JsonUtil.toJson(event);
@@ -42,5 +46,11 @@ public class EventPublisher {
         } catch (AmqpException e) {
             log.warn("RabbitMQ indisponible, événement {} non publié : {}", eventType, e.getMessage());
         }
+    }
+
+    /** Identifiant Keycloak de l'utilisateur connecté (vide s'il n'y a pas de jeton). */
+    private static String currentUserId() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth instanceof JwtAuthenticationToken jwt ? jwt.getToken().getSubject() : null;
     }
 }

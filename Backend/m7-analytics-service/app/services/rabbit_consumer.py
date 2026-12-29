@@ -1,6 +1,7 @@
-"""Communication asynchrone M4 -> M7, M1 -> M7 et M5 -> M7 : M7 ecoute RabbitMQ et range chaque evenement dans MongoDB.
+"""Communication asynchrone M4 -> M7, M1 -> M7, M2 -> M7 et M5 -> M7 : M7 ecoute RabbitMQ et range chaque evenement dans MongoDB.
 
 M1 : M7 cree sa propre file liee a l'exchange `agent.events` de M1 (cles agent.#). M1 n'est pas modifie.
+M2 : meme principe avec l'exchange `m2.events` (outils MCP). Le message contient eventId, eventType, userId et payload.
 M5 : meme principe avec l'exchange `m5.events`. La cle de routage donne le type, le messageId donne l'eventId.
 M4 ne change pas son format : {"type": "BATTLE_EVALUATED" | "SAFETY_TEST_COMPLETED", "payload": {...}}.
 Les champs facultatifs eventId, ownerId, correlationId, occurredAt sont lus s'ils sont presents.
@@ -24,6 +25,10 @@ M4_TYPES = ['BATTLE_EVALUATED', 'SAFETY_TEST_COMPLETED']
 M1_TYPES = ['AGENT_CREATED', 'AGENT_UPDATED', 'AGENT_DELETED', 'AGENT_EXECUTED', 'AGENT_EXECUTION_FAILED']
 M1_FIELDS = ('agentId', 'agentVersionId', 'executionId', 'status', 'durationMs', 'promptTokens',
              'completionTokens', 'totalTokens', 'toolCallCount', 'errorCode', 'actorRole', 'reason')
+M2_TYPES = ['MCP_SERVER_REGISTERED', 'MCP_SERVER_DELETED', 'TOOLS_DISCOVERED', 'TOOL_PERMISSIONS_UPDATED',
+            'TOOL_ACCESS_DENIED', 'TOOL_EXECUTED']
+M2_FIELDS = ('toolId', 'toolName', 'agentId', 'status', 'durationMs', 'reason', 'allowedAgents', 'serverId', 'serverName',
+             'name', 'toolCount')   # l'adresse du serveur MCP n'est pas gardee
 M5_TYPES = ['OPTIMIZATION_CREATED', 'OPTIMIZATION_COMPLETED', 'OPTIMIZATION_FAILED', 'OPTIMIZATION_CANCELLED',
             'OPTIMIZATION_APPLIED']
 M5_FIELDS = ('studyId', 'name', 'agentId', 'benchmarkId', 'bestTrialNumber', 'score', 'stopReason', 'reason', 'activated')
@@ -72,6 +77,25 @@ def to_message_m1(body):
                         occurredAt=_date(body.get('occurredAt') or body.get('timestamp')))
 
 
+def to_message_m2(body):
+    """Message JSON de M2 -> EventMessage (None si ce n'est pas un evenement M2 connu).
+
+    userId = utilisateur connecte dans M2, il devient le proprietaire ; sans userId, seul un ADMIN voit l'evenement.
+    """
+    if not isinstance(body, dict) or body.get('eventType') not in M2_TYPES or not body.get('eventId'):
+        return None
+    data = body.get('payload') or {}
+    payload = {key: data[key] for key in M2_FIELDS if data.get(key) is not None}
+    if body['eventType'] == 'TOOL_ACCESS_DENIED':
+        payload['status'] = 'DENIED'
+    if str(payload.get('agentId', '')).isdigit():   # M2 envoie "1", M1 et M5 envoient 1 : meme valeur partout
+        payload['agentId'] = int(payload['agentId'])
+    subject = f"tool:{payload['toolId']}" if 'toolId' in payload else f"mcp-server:{payload.get('serverId')}"
+    owner = body.get('userId')
+    return EventMessage(type=body['eventType'], source='M2', payload=payload, eventId=str(body['eventId']),
+                        ownerId=str(owner) if owner else None, correlationId=subject, occurredAt=_date(body.get('timestamp')))
+
+
 def to_message_m5(body, event_type, event_id):
     """Message JSON de M5 -> EventMessage (None si ce n'est pas un evenement M5 connu ou s'il n'a pas d'identifiant).
 
@@ -116,6 +140,10 @@ def save_m1_message(sessions, raw) -> bool:
     return _save(sessions, raw, to_message_m1, 'M1')
 
 
+def save_m2_message(sessions, raw) -> bool:
+    return _save(sessions, raw, to_message_m2, 'M2')
+
+
 def save_m5_message(sessions, raw, event_type, event_id) -> bool:
     return _save(sessions, raw, lambda body: to_message_m5(body, event_type, event_id), 'M5')
 
@@ -139,6 +167,10 @@ def ensure_m1_source(sessions):
     _ensure_source(sessions, 'M1', M1_TYPES)
 
 
+def ensure_m2_source(sessions):
+    _ensure_source(sessions, 'M2', M2_TYPES)
+
+
 def ensure_m5_source(sessions):
     _ensure_source(sessions, 'M5', M5_TYPES)
 
@@ -150,7 +182,8 @@ class RabbitListener:
         self._thread = None
 
     def start(self):
-        for ensure, name in ((ensure_m4_source, 'M4'), (ensure_m1_source, 'M1'), (ensure_m5_source, 'M5')):
+        for ensure, name in ((ensure_m4_source, 'M4'), (ensure_m1_source, 'M1'), (ensure_m2_source, 'M2'),
+                             (ensure_m5_source, 'M5')):
             try:
                 ensure(self.sessions)
             except Exception:
@@ -176,6 +209,11 @@ class RabbitListener:
             log.info('message RabbitMQ M1 %s', 'enregistre' if created else 'ignore')
             channel.basic_ack(delivery_tag=method.delivery_tag)
 
+        def on_message_m2(channel, method, _properties, body):
+            created = save_m2_message(self.sessions, body)
+            log.info('message RabbitMQ M2 %s', 'enregistre' if created else 'ignore')
+            channel.basic_ack(delivery_tag=method.delivery_tag)
+
         def on_message_m5(channel, method, properties, body):
             created = save_m5_message(self.sessions, body, method.routing_key, properties.message_id)
             log.info('message RabbitMQ M5 %s', 'enregistre' if created else 'ignore')
@@ -191,6 +229,7 @@ class RabbitListener:
                     channel.basic_consume(name, on_message)
                 log.info('ecoute RabbitMQ : %s', ', '.join(queues))
                 self._listen_m1(pika, connection, on_message_m1)
+                self._listen_m2(pika, connection, on_message_m2)
                 self._listen_m5(pika, connection, on_message_m5)
                 while not self._stop.is_set():
                     connection.process_data_events(time_limit=1)
@@ -213,6 +252,20 @@ class RabbitListener:
                      settings.rabbitmq_agent_queue)
         except pika.exceptions.AMQPError as error:
             log.warning('ecoute M1 impossible (%s) : M4 continue de fonctionner', type(error).__name__)
+
+    def _listen_m2(self, pika, connection, on_message_m2):
+        """File propre a M7, liee a l'exchange de M2 (tous les evenements des outils MCP). Canal separe, comme pour M1."""
+        settings = self.settings
+        channel = connection.channel()
+        try:
+            channel.exchange_declare(exchange=settings.rabbitmq_tool_exchange, exchange_type='topic', durable=True)
+            channel.queue_declare(queue=settings.rabbitmq_tool_queue, durable=True)
+            channel.queue_bind(queue=settings.rabbitmq_tool_queue, exchange=settings.rabbitmq_tool_exchange, routing_key='#')
+            channel.basic_consume(settings.rabbitmq_tool_queue, on_message_m2)
+            log.info('ecoute RabbitMQ M2 : exchange %s -> file %s', settings.rabbitmq_tool_exchange,
+                     settings.rabbitmq_tool_queue)
+        except pika.exceptions.AMQPError as error:
+            log.warning('ecoute M2 impossible (%s) : les autres ecoutes continuent', type(error).__name__)
 
     def _listen_m5(self, pika, connection, on_message_m5):
         """File propre a M7, liee a l'exchange de M5 (tous les evenements d'optimisation). Canal separe, comme pour M1."""
