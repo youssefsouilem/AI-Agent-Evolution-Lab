@@ -1,0 +1,61 @@
+# M2 (MCP & Security) dans Docker : le microservice, sa base MySQL et le serveur MCP de démonstration.
+# S'utilise avec les autres fichiers de l'équipe, depuis la racine du projet :
+#   docker compose --env-file .env -f Infrastructure/compose.m5.yml -f Infrastructure/compose.gateway.yml -f Infrastructure/compose.config.yml -f Infrastructure/compose.m2.yml up -d --build
+# Keycloak, RabbitMQ et M1 restent sur le PC (host.docker.internal = le PC).
+services:
+
+  m2-mysql:
+    image: mysql:8.4
+    ports:
+      - "3311:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: m2_mcp_security_db
+    volumes:
+      - m2_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  mcp-demo-server:
+    build: ./mcp-demo-server
+    image: mcp-demo-server:1.0
+    ports:
+      - "8094:8094"
+
+  m2-mcp-security-service:
+    build: ../Backend/m2-mcp-security-service
+    image: m2-mcp-security-service:1.0
+    ports:
+      - "8082:8082"
+    depends_on:
+      m2-mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      mcp-demo-server:
+        condition: service_started
+      # M2 lit sa configuration dans le Config Server (compose.config.yml)
+      config-server:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:mysql://m2-mysql:3306/m2_mcp_security_db?serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_PREFERIPADDRESS: "false"
+      EUREKA_INSTANCE_HOSTNAME: m2-mcp-security-service
+      CONFIG_SERVER_URL: http://config-server:8888
+      RABBITMQ_HOST: host.docker.internal
+      MCP_DEMO_URL: http://mcp-demo-server:8094
+      M2_SECRET_KEY: ${M2_SECRET_KEY:-change-me-dev-key}
+      # Les jetons portent l'adresse localhost:8180 ; M2 lit les clés par host.docker.internal
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/ai-lab
+      KEYCLOAK_JWK_SET_URI: http://host.docker.internal:8180/realms/ai-lab/protocol/openid-connect/certs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  m2_mysql:

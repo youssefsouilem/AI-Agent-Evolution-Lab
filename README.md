@@ -1,186 +1,234 @@
 # AI Agent Evolution Lab
 
-One-sentence pitch: platform to create, orchestrate, evaluate, optimize
-and supervise AI agents.
+A platform to create, orchestrate, evaluate, optimize and supervise AI agents.
 
-## Problem & solution
- 
+ESPRIT, 2026-2027. Seven microservices, one React website, one shared infrastructure.
+
+## Problem and solution
+
 **Problem.** In a company, several AI agents can coexist without clear coordination. Teams need to know how to configure them, make them collaborate, measure their quality, and detect unusual technical behaviour *before* a result is published to the user.
- 
+
 **Solution.** One platform where a user can:
- 
+
 - create and version AI agents (M1) and secure the tools they may use (M2);
 - build multi-agent missions with an AI Router and a LangGraph workflow (M3);
-- benchmark agent quality with reproducible test sets (M4);
-- search better agent configurations with Optuna (M5);
-- get an anomaly diagnostic before the final answer is shown (M6);
-- keep a full technical audit trail of events (M7).
-**Demo use case: customer complaint handling.** An agent analyses a complaint, another drafts a reply, and a Reviewer agent checks it. Before display, M6 checks the execution metrics, and M3 makes the final decision. M4 and M5 are separate activities and are not triggered for every complaint.
+- benchmark agent quality and safety with reproducible test sets (M4);
+- search for better agent settings with Optuna (M5);
+- get an anomaly diagnostic before the final answer is published (M6);
+- keep and analyse the history of events (M7).
+
+**Demo use case: customer complaint handling.** One agent analyses a complaint, another drafts a reply, and a Reviewer agent checks it. M6 then checks the execution metrics, and M3 decides whether the answer is published. M4 and M5 are separate activities and are not triggered for every complaint.
 
 ## Architecture
- 
+
 ![Architecture](Documentation/Diagrams/Architecture%20globale.png)
- 
-**Stack:** Spring Boot microservices · React · REST / OpenFeign · RabbitMQ · Keycloak · Eureka · Config Server · API Gateway · Docker Compose
- 
-- **React** is the single web interface for users and administrators.
-- **API Gateway** routes requests and checks the JWT issued by **Keycloak**.
-- **Eureka** handles service discovery and **Config Server** centralizes configuration.
-- Business calls between services use **REST / OpenFeign**.
-- Events are published to **RabbitMQ** and consumed by **M7**, which stores them in **MongoDB**.
+
+**Stack:** Spring Boot, Python (FastAPI), React, Spring Cloud Gateway, Eureka, Config Server, OpenFeign, RabbitMQ, Keycloak, Docker Compose.
+
+- **React** is the single website for users and administrators.
+- The website sends every request to the **API Gateway**. It checks the JWT issued by **Keycloak** and routes the request.
+- **Eureka** lists the services. **Config Server** centralizes their configuration ([guide](Documentation/Config-Server.md)).
+- Services call each other with **REST / OpenFeign**, and send their events to **RabbitMQ**.
 - Each service owns its database. No service reads another service's database.
 
-### Service-to-service calls
- 
-| Caller → Callee | Purpose | Mode |
-|---|---|---|
-| M1 → M2 | Check access to an MCP tool, execute it | REST / OpenFeign |
-| M3 → M1 | Agent catalogue, individual executions, result metrics | REST / OpenFeign |
-| M3 → M6 | Pre-answer anomaly diagnostic (response in the same HTTP call) | REST / OpenFeign |
-| M6 → M1 (optional) | Extra technical data, never an automatic re-run | REST / OpenFeign |
-| M4 → M1 | Run agents on benchmark cases with temporary parameters | REST / OpenFeign |
-| M5 → M4 | Request a score for a candidate configuration | REST / OpenFeign |
-| M5 → M1 | Catalogue, versions, save a validated configuration | REST / OpenFeign |
-| M1–M6 → RabbitMQ → M7 | Business and technical events | Asynchronous |
- 
+**Sequence diagrams:** [7 scenarios, from login to optimization](Documentation/Diagrams/Diagrammes%20de%20sequence/README.md).
 
-## Team & responsibilities
- 
+### Synchronous calls (REST)
+
+| Caller → called | Purpose |
+|---|---|
+| M1 → M2 | List the tools of an agent, execute a tool |
+| M2 → M1 | Check that the agent exists and belongs to the user |
+| M3 → M1 | Agent catalogue, execution of each mission step |
+| M3 → M6 | Anomaly diagnostic before publication |
+| M4 → M1 | Run an agent on the test cases |
+| M5 → M4 | Get the score of a candidate configuration |
+| M5 → M1 | Read the settings of an agent, save the best configuration as a new version |
+
+### Asynchronous events (RabbitMQ)
+
+| Sender | Exchange or queue | Main events | Read by M7 |
+|---|---|---|---|
+| M1 | `agent.events` | `AGENT_CREATED`, `AGENT_EXECUTED`, `AGENT_EXECUTION_FAILED` | Yes |
+| M2 | `m2.events` | `TOOL_EXECUTED`, `TOOL_ACCESS_DENIED`, `TOOL_PERMISSIONS_UPDATED` | Yes |
+| M3 | `mission.events` | `MISSION_CREATED`, `MISSION_COMPLETED`, `MISSION_FAILED` | Yes |
+| M4 | `benchmarkQueue` | `BATTLE_EVALUATED`, `SAFETY_TEST_COMPLETED` | Yes |
+| M5 | `m5.events` | `OPTIMIZATION_CREATED`, `OPTIMIZATION_COMPLETED`, `OPTIMIZATION_APPLIED` | Yes |
+| M6 | `m6.events` | `ANOMALY_DETECTED` | Yes |
+
+## Team
+
 | Member | Service | Responsibility |
 |---|---|---|
-| Ouday Chebbi | M1: Agents | Create, configure, version and run agents | 
+| Ouday Chebbi | M1: Agents | Create, configure, version and run agents |
 | Anaghim Dareaoui | M2: MCP & Security | Tools, permissions, access control and refusals |
 | Souleima Belghith | M3: Missions | Missions, AI Router, LangGraph orchestration, final decision |
 | Maram Ben Rhim | M4: Benchmark & Safety | Test sets, evaluation runs, reproducible scores |
 | Roua Ouerfelli | M5: Optuna Optimization | Candidate configurations, studies, trials, best configuration |
-| Youssef Souilem | M6: Anomaly Detection | Execution metrics analysis, severity, pre-answer diagnostic |
-| Common (owner: [name]) | M7: Event Logging | RabbitMQ consumer, MongoDB storage, event history | 
- 
+| Youssef Souilem | M6: Anomaly Detection | Execution metrics analysis, severity, diagnostic before publication |
+| Whole team | M7: Analytics & Audit | Event history, comparisons, knowledge graph |
+
 ## Services, ports and databases
-| Service | Port | Database | Main data |
+
+| Service | Folder in `Backend/` | Port | Database |
 |---|---|---|---|
-| `config-server` | 8888 | - | Centralized configuration |
-| `eureka-server` | 8761 | - | Service registry |
-| `api-gateway` | 8080 | - | Routing + JWT check |
-| `m1-agent-service` | 8081 | H2 (file mode) | Agent, AgentVersion, executions |
-| `m2-mcp-security-service` | 8082 | MySQL | Tool, Permission, AccessPolicy |
-| `m3-mission-service` | 8083 | MySQL | Mission, MissionStep, MissionParticipant, MissionExecution |
-| `m4-benchmark-service` | 8084 | MySQL | Benchmark, TestCase, BenchmarkRun, Score |
-| `m5-optimization-service` | 8085 | PostgreSQL | OptimizationStudy, Trial, BestConfiguration |
-| `m6-anomaly-service` | 8086 | H2 (file mode) | AnomalyCheck, Alert, ModelVersion |
-| `m7-event-logging-service` | 8087 | MongoDB | EventLog (flexible payload + timestamp) |
-| `frontend` (React) | 5173 | - | Web interface |
+| Config Server | `config-server` | 8888 | - |
+| Eureka | `eureka-server` | 8761 | - |
+| API Gateway | `api-gateway` | **8089** | - |
+| M1 | `m1-agent-service` | 8081 | H2 (file) |
+| M2 | `m2-mcp-security-service` | 8082 | MySQL |
+| M3 | `m3-mission-service` | 8083 | MySQL |
+| M4 | `m4-benchmark-service` | 8084 | MySQL |
+| M5 | `m5-optimization-service` | 8085 | PostgreSQL |
+| M6 | `m6-anomaly-detection` | 8086 | H2 (file) |
+| M7 | `m7-analytics-service` | 8087 | MongoDB |
 
-**Infrastructure containers (Docker Compose)**
- 
-| Component | Port(s) | Purpose |
+| Python engine | Folder in `Backend/` | Port |
 |---|---|---|
-| Keycloak | 8180 | Authentication, Users / Admin roles |
-| RabbitMQ | 5672 (broker), 15672 (management UI) | Event transport to M7 |
-| MySQL | 3306 | Databases of M2, M3, M4 |
-| PostgreSQL | 5432 | Database of M5 |
-| MongoDB | 27017 | Event store of M7 |
- 
+| M3: LangGraph | `m3-mission-service/ai-engine` | 8093 |
+| M5: Optuna | `ai-services/optimization-engine` | 8090 |
+| M6: Isolation Forest | `ai-services/m6-anomaly-engine` | 8000 |
 
-
-## Getting started
-### Prerequisites
-Java 17+, Maven, Node 18+, Docker, Python 3.11 (if used)
-### Run
- 
-```bash
-# 1. Clone
-git clone https://github.com/<organization-or-user>/ai-agent-evolution-lab.git
-cd ai-agent-evolution-lab
- 
-# 2. Configure environment (never commit .env)
-cp .env.example .env
-# edit .env: LLM API key, Keycloak admin, database passwords
- 
-# 3. Start infrastructure (Keycloak, RabbitMQ, MySQL, PostgreSQL, MongoDB)
-docker compose up -d
- 
-# 4. Start the backend in this order
-cd Backend/config-server && mvn spring-boot:run          # wait until it is up
-cd Backend/eureka-server && mvn spring-boot:run
-cd Backend/m1-agent-service && mvn spring-boot:run       # then M2 ... M7
-cd Backend/api-gateway && mvn spring-boot:run
- 
-# 5. Start the frontend
-cd Frontend && npm install && npm run dev
-```
- 
-Start order: **config-server → eureka-server → M1 to M7 → api-gateway → frontend**.
-## Demo scenario: customer complaint
- 
-1. **Login** through Keycloak as a User.
-2. **M1:** create the agents `Analyzer`, `Writer` and `Reviewer` and pick an LLM for each.
-3. **M2:** register a tool and set its permission. An unauthorized call is refused and logged (`TOOL_ACCESS_DENIED`).
-4. **M3:** build a mission (manual or `AUTOMATIC_AI` selection) and submit the complaint. M3 calls M1 for each step.
-5. **M6:** before the answer is shown, M3 sends the execution metrics to `POST /api/anomalies/detect`.
-6. **M3 decision:** `NORMAL` or minor → `COMPLETED` with the final answer (and a warning if needed). `CRITICAL` → `FAILED` with a clear message. M6 timeout → fallback policy.
-7. **M4:** run a benchmark on a test set (for example 70/100) and read the score report.
-8. **M5:** launch an Optuna study that calls M4 for each trial and returns a better configuration (for example 85/100).
-9. **M7:** open the event journal and filter by source (`AGENT_EXECUTED`, `MISSION_COMPLETED`, `ANOMALY_DETECTED`, ...).
-Example M3 → M6 request:
- 
-```json
-POST /api/anomalies/detect
-{ "executionId": 45, "agentId": 12, "durationMs": 15000, "tokensUsed": 3500, "status": "COMPLETED" }
-```
- 
-Example M6 → M3 response:
- 
-```json
-{ "anomalyDetected": true, "severity": "CRITICAL", "reason": "EXECUTION_FAILURE", "blocking": true }
-```
- 
----
- 
-## Failure behaviour
- 
-| Failure | Expected behaviour |
+| Shared tool | Port |
 |---|---|
-| M1 unreachable | M3 shows a controlled error and never reports `COMPLETED` |
-| M6 unreachable | M3 applies a timeout and the documented fallback policy |
-| M7 unreachable | Business response does not depend on M7; events are queued and retried |
-| M4 / M5 unavailable | Missions continue; evaluations and optimizations are deferred |
- 
-RabbitMQ is configured with acknowledgements, retries and persistent messages. Consumers are idempotent (by `eventId`).
- 
----
- 
+| Website (React) | 5173 |
+| Keycloak | 8180 |
+| RabbitMQ | 5672, management page 15672 |
+
+## Getting started (Windows, PowerShell)
+
+**Needed:** Git and Docker Desktop (Docker Compose 2.20 or newer).
+
+Run every command from the project root.
+
+### 1. Get the project
+
+```powershell
+git clone https://github.com/youssefsouilem/AI-Agent-Evolution-Lab.git
+cd AI-Agent-Evolution-Lab
+Copy-Item .env.example .env
+```
+
+### 2. Fill in `.env`
+
+This file holds your keys. It is ignored by Git: never commit it.
+
+```properties
+GEMINI_API_KEY=your-key
+GROQ_API_KEY=your-key
+M5_CLIENT_SECRET=m5-secret-change-me
+```
+
+### 3. Start everything
+
+```powershell
+docker compose up -d --build
+```
+
+This starts the website, Keycloak, the Gateway, Eureka, Config Server, RabbitMQ, M1 to M7, their databases and their Python engines. The first build takes several minutes. Then open http://localhost:5173.
+
+```powershell
+docker compose ps
+docker compose logs -f m5-optimization-service
+```
+
+The list of files is in [docker-compose.yml](docker-compose.yml). Each service keeps its own file in `Infrastructure/`.
+
+### 4. Automatic missions (optional)
+
+The "Automatic AI" mode of M3 needs an agent that plans the missions. Create an active agent in M1 with a Groq model, then add its ids to `.env` and run `docker compose up -d m3`:
+
+```properties
+M3_AI_ROUTER_AGENT_ID=agent-id
+M3_AI_ROUTER_VERSION_ID=version-id
+```
+
+Only the owner of this agent can use the automatic mode. The other modes work without it.
+
+### 5. Stop
+
+```powershell
+docker compose stop
+```
+
+The data stays in the Docker volumes. Do not use `docker compose down -v`: it deletes them.
+
+## Test accounts
+
+| User | First password | Role |
+|---|---|---|
+| `roua` | `roua-temp-change-me` | USER |
+| `maram` | `maram-temp-change-me` | USER |
+| `root` | `root-temp-change-me` | ADMIN |
+
+Keycloak asks for a new password at the first login. A new user can also create an account with **Register** on the login page. These accounts are for the local demo only.
+
+## Useful addresses
+
+| Page | Address |
+|---|---|
+| Website | http://localhost:5173 |
+| Swagger of all services | http://localhost:8089/swagger-ui.html |
+| Eureka | http://localhost:8761 |
+| Configuration of a service | http://localhost:8888/m5-optimization-service/default |
+| Keycloak console | http://localhost:8180 (`admin` / `admin-change-me`) |
+| RabbitMQ | http://localhost:15672 (`guest` / `guest`) |
+
+**Postman collections:** [M2](Backend/m2-mcp-security-service/postman/M2-MCP-Security.postman_collection.json), [M3](Documentation/M3/M3-Validation.postman_collection.json), [M5](Backend/m5-optimization-service/postman/M5-Optimisation.postman_collection.json).
+
+## Demo scenario: customer complaint
+
+1. **Login** through Keycloak as a user.
+2. **M1:** create the agents `Analyzer`, `Writer` and `Reviewer`, and pick an LLM for each.
+3. **M2:** register a tool and set its permission. An unauthorized call is refused and logged (`TOOL_ACCESS_DENIED`).
+4. **M3:** build a mission and submit the complaint. M3 calls M1 for each step.
+5. **M6:** M3 sends the metrics of each step to `POST /api/anomaly-checks`.
+6. **M3 decision:** nothing blocking → `APPROVED`, the answer is published. Blocking anomaly → `BLOCKED`. M6 does not answer → `PENDING_MONITORING`, the answer waits for a check.
+7. **M4:** run a benchmark on a test set and read the score.
+8. **M5:** launch an Optuna study. It calls M4 for each trial, confirms the best settings on unseen questions, then creates a new version in M1.
+9. **M7:** open the event history.
+
+Example of an M3 → M6 request:
+
+```json
+{ "executionId": 45, "agentId": 12, "agentVersionId": 30, "durationMs": 45000,
+  "tokensUsed": 3500, "retryCount": 0, "executionStatus": "SUCCESS" }
+```
+
+Main fields of the answer (more than 30 seconds: slow, but not blocking):
+
+```json
+{ "anomalyDetected": true, "severity": "MINOR", "reason": "HIGH_LATENCY", "blocking": false, "source": "RULE" }
+```
+
+## When a service is down
+
+| Failure | What happens |
+|---|---|
+| Config Server | Services start with their local values |
+| M1 | M2 refuses to execute a tool (503). M4 tries again, then marks the run as `ERROR` |
+| M4 | M5 loses the trial and continues. After 3 failures in a row, the study is `FAILED` and can be restarted |
+| M6 | The mission stays in `PENDING_MONITORING`: the answer is not published |
+| M7 | The other services continue. RabbitMQ keeps the messages until M7 is back |
+| RabbitMQ | M1, M3, M5 and M6 keep their events in their database and send them later. M2 and M4 write a warning and continue |
+
 ## Repository structure
- 
+
 ```
-ai-agent-evolution-lab/
-├── Backend/
-│   ├── config-server/
-│   ├── eureka-server/
-│   ├── api-gateway/
-│   ├── m1-agent-service/
-│   ├── m2-mcp-security-service/
-│   ├── m3-mission-service/
-│   ├── m4-benchmark-service/
-│   ├── m5-optimization-service/
-│   ├── m6-anomaly-service/
-│   └── m7-event-logging-service/
-├── Frontend/
-└── Documentation/
-│   ├── Presentation/
-│   ├── Diagrams/
-│   ├── api-contracts.md
-│   └── events-contract.md
-├── .github/                  (PR template, issue templates, CODEOWNERS)
-├── docker-compose.yml
-├── .env.example
-├── CONTRIBUTING.md
-└── README.md
+AI-Agent-Evolution-Lab/
+├── Backend/            microservices, Python engines, Gateway, Eureka, Config Server
+├── Frontend/           React website
+├── Infrastructure/     Docker Compose files, Keycloak realm
+├── Documentation/      diagrams, Config Server guide, Keycloak realm, presentation
+├── .github/workflows/  automatic tests of M5
+├── docker-compose.yml  starts the whole project
+├── .env.example        list of the variables, without secrets
+├── start-all.ps1       start services on the PC, without Docker
+└── stop-all.ps1        stop them
 ```
- 
-Each service folder contains its own `README.md` (endpoints, database, how to run, owner).
- 
----
- 
+
+Service guides: [M1](Backend/m1-agent-service/README.md), [M2](Backend/m2-mcp-security-service/README.md), [M3](Backend/m3-mission-service/README.md), [M4](Backend/m4-benchmark-service/README.md), [M5](Backend/m5-optimization-service/README.md), [M7](Backend/m7-analytics-service/README.md).
+
 ## Contributing
-See CONTRIBUTING.md
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).

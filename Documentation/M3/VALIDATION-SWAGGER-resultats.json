@@ -1,0 +1,733 @@
+{
+  "audit": {
+    "state": {
+      "CRUD": 91,
+      "worker": {
+        "agentId": "630",
+        "agentVersionId": "512"
+      },
+      "workflow": {
+        "steps": [
+          {
+            "name": "Calculateur QA",
+            "stepOrder": 0,
+            "nodeType": "AGENT",
+            "agentId": "630",
+            "agentVersionId": "512",
+            "instruction": "Calcule 19 + 23. Réponds uniquement par le nombre 42.",
+            "maxRetries": 1,
+            "positionX": 100,
+            "positionY": 100
+          }
+        ],
+        "edges": []
+      },
+      "copy": 92,
+      "execution": 31,
+      "executionResult": {
+        "status": "COMPLETED",
+        "publicationStatus": "APPROVED",
+        "metricsSource": "MEASURED",
+        "totalTokensUsed": 247,
+        "errorMessage": null,
+        "monitoringError": null
+      },
+      "Génération et proposition": 93,
+      "generatedWorkflow": {
+        "steps": [
+          {
+            "name": "Étape",
+            "stepOrder": 0,
+            "nodeType": "AGENT",
+            "agentId": "630",
+            "agentVersionId": "512",
+            "instruction": "Calculer 19 + 23",
+            "inputMapping": null,
+            "expectedOutput": null,
+            "positionX": null,
+            "positionY": null,
+            "maxRetries": null,
+            "conditionVariable": null,
+            "conditionOperator": null,
+            "conditionExpected": null,
+            "conditionSampleValue": null,
+            "agentRole": null
+          }
+        ],
+        "edges": []
+      },
+      "proposalId": "d95f0430-c9d7-43c0-b165-c807f3650aae",
+      "coverage": {
+        "covered": 24,
+        "total": 24,
+        "missing": []
+      }
+    },
+    "results": [
+      {
+        "test": "JWT absent",
+        "operation": "GET /api/missions",
+        "method": "GET",
+        "path": "/api/missions",
+        "role": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "seconds": 0.02,
+        "error": ""
+      },
+      {
+        "test": "JWT invalide",
+        "operation": "GET /api/missions",
+        "method": "GET",
+        "path": "/api/missions",
+        "role": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "seconds": 0.01,
+        "error": ""
+      },
+      {
+        "test": "Lire paramètres",
+        "operation": "GET /api/orchestration-settings",
+        "method": "GET",
+        "path": "/api/orchestration-settings",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.03
+      },
+      {
+        "test": "USER ne peut pas administrer",
+        "operation": "PUT /api/orchestration-settings",
+        "method": "PUT",
+        "path": "/api/orchestration-settings",
+        "role": "user",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "seconds": 0.03,
+        "error": ""
+      },
+      {
+        "test": "ADMIN sauvegarde les mêmes paramètres",
+        "operation": "PUT /api/orchestration-settings",
+        "method": "PUT",
+        "path": "/api/orchestration-settings",
+        "role": "admin",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.03
+      },
+      {
+        "test": "Paramètres invalides",
+        "operation": "PUT /api/orchestration-settings",
+        "method": "PUT",
+        "path": "/api/orchestration-settings",
+        "role": "admin",
+        "expected": 400,
+        "actual": 400,
+        "passed": true,
+        "seconds": 0.03,
+        "error": {
+          "title": "Validation failed",
+          "detail": "One or more fields are invalid",
+          "message": "maxSteps: doit être supérieur ou égal à 1"
+        },
+        "problem_details": true
+      },
+      {
+        "test": "Nom vide",
+        "operation": "POST /api/missions",
+        "method": "POST",
+        "path": "/api/missions",
+        "role": "user",
+        "expected": 400,
+        "actual": 400,
+        "passed": true,
+        "seconds": 0.03,
+        "error": {
+          "title": "Validation failed",
+          "detail": "One or more fields are invalid",
+          "message": "name: ne doit pas être vide"
+        },
+        "problem_details": true
+      },
+      {
+        "test": "JSON mal formé",
+        "operation": "POST /api/missions",
+        "method": "POST",
+        "path": "/api/missions",
+        "role": "user",
+        "expected": 400,
+        "actual": 400,
+        "passed": true,
+        "seconds": 0.03,
+        "error": {
+          "title": "Malformed request",
+          "detail": "Request body is missing or is not valid JSON",
+          "message": "Request body is missing or is not valid JSON"
+        },
+        "problem_details": true
+      },
+      {
+        "test": "Identifiant non numérique",
+        "operation": "GET /api/missions/{id}",
+        "method": "GET",
+        "path": "/api/missions/abc",
+        "role": "user",
+        "expected": 400,
+        "actual": 400,
+        "passed": true,
+        "seconds": 0.03,
+        "error": {
+          "title": "Invalid parameter",
+          "detail": "Parameter 'id' has an invalid value",
+          "message": "Parameter 'id' has an invalid value"
+        },
+        "problem_details": true
+      },
+      {
+        "test": "Mission absente",
+        "operation": "GET /api/missions/{id}",
+        "method": "GET",
+        "path": "/api/missions/999999999",
+        "role": "user",
+        "expected": 404,
+        "actual": 404,
+        "passed": true,
+        "seconds": 0.03,
+        "error": {
+          "title": "Resource not found",
+          "detail": "Mission introuvable : 999999999",
+          "message": "Mission introuvable : 999999999"
+        },
+        "problem_details": true
+      },
+      {
+        "test": "Pagination invalide",
+        "operation": "GET /api/missions",
+        "method": "GET",
+        "path": "/api/missions?page=-1",
+        "role": "user",
+        "expected": 400,
+        "actual": 400,
+        "passed": true,
+        "seconds": 0.03,
+        "error": {
+          "title": "Invalid request",
+          "detail": "Pagination invalide",
+          "message": "Pagination invalide"
+        },
+        "problem_details": true
+      },
+      {
+        "test": "CRUD",
+        "operation": "POST /api/missions",
+        "method": "POST",
+        "path": "/api/missions",
+        "role": "user",
+        "expected": 201,
+        "actual": 201,
+        "passed": true,
+        "seconds": 0.05,
+        "location": "http://127.0.0.1:8083/api/missions/91"
+      },
+      {
+        "test": "Lister et rechercher",
+        "operation": "GET /api/missions",
+        "method": "GET",
+        "path": "/api/missions?search=SWAGGER%20QA&page=0&size=10",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.03
+      },
+      {
+        "test": "Lire mission",
+        "operation": "GET /api/missions/{id}",
+        "method": "GET",
+        "path": "/api/missions/91",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.03
+      },
+      {
+        "test": "ADMIN lit la mission de test",
+        "operation": "GET /api/missions/{id}",
+        "method": "GET",
+        "path": "/api/missions/91",
+        "role": "admin",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.03
+      },
+      {
+        "test": "Modifier mission",
+        "operation": "PUT /api/missions/{id}",
+        "method": "PUT",
+        "path": "/api/missions/91",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.04
+      },
+      {
+        "test": "Lire workflow vide",
+        "operation": "GET /api/missions/{missionId}/workflow",
+        "method": "GET",
+        "path": "/api/missions/91/workflow",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.02
+      },
+      {
+        "test": "Lire étapes vides",
+        "operation": "GET /api/missions/{missionId}/steps",
+        "method": "GET",
+        "path": "/api/missions/91/steps",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.04
+      },
+      {
+        "test": "Exécution sans workflow refusée",
+        "operation": "POST /api/missions/{missionId}/execute",
+        "method": "POST",
+        "path": "/api/missions/91/execute",
+        "role": "user",
+        "expected": 400,
+        "actual": 400,
+        "passed": true,
+        "seconds": 0.02,
+        "error": {
+          "title": "Invalid request",
+          "detail": "L’objectif a changé ou ce workflow doit être revu. Vérifiez les agents et leurs instructions dans Studio, puis enregistrez le workflow avant Run.",
+          "message": "L’objectif a changé ou ce workflow doit être revu. Vérifiez les agents et leurs instructions dans Studio, puis enregistrez le workflow avant Run."
+        },
+        "problem_details": true
+      },
+      {
+        "test": "Catalogue M1 réel",
+        "operation": "GET /api/missions/agent-catalog",
+        "method": "GET",
+        "path": "/api/missions/agent-catalog",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.06
+      },
+      {
+        "test": "Agent M1 par identifiant",
+        "operation": "GET /api/missions/agent-catalog/{id}",
+        "method": "GET",
+        "path": "/api/missions/agent-catalog/630",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.14
+      },
+      {
+        "test": "Agent absent",
+        "operation": "GET /api/missions/agent-catalog/{id}",
+        "method": "GET",
+        "path": "/api/missions/agent-catalog/999999999",
+        "role": "user",
+        "expected": 404,
+        "actual": 404,
+        "passed": true,
+        "seconds": 0.07,
+        "error": {
+          "title": "Resource not found",
+          "detail": "Agent introuvable : 999999999",
+          "message": "Agent introuvable : 999999999"
+        },
+        "problem_details": true
+      },
+      {
+        "test": "Agent obligatoire",
+        "operation": "PUT /api/missions/{missionId}/workflow",
+        "method": "PUT",
+        "path": "/api/missions/91/workflow",
+        "role": "user",
+        "expected": 400,
+        "actual": 400,
+        "passed": true,
+        "seconds": 0.03,
+        "error": {
+          "title": "Invalid request",
+          "detail": "Une etape AGENT doit avoir un agentId.",
+          "message": "Une etape AGENT doit avoir un agentId."
+        },
+        "problem_details": true
+      },
+      {
+        "test": "Connexion invalide",
+        "operation": "PUT /api/missions/{missionId}/workflow",
+        "method": "PUT",
+        "path": "/api/missions/91/workflow",
+        "role": "user",
+        "expected": 400,
+        "actual": 400,
+        "passed": true,
+        "seconds": 0.03,
+        "error": {
+          "title": "Invalid request",
+          "detail": "Une connexion pointe vers une etape inexistante.",
+          "message": "Une connexion pointe vers une etape inexistante."
+        },
+        "problem_details": true
+      },
+      {
+        "test": "Enregistrer workflow réel",
+        "operation": "PUT /api/missions/{missionId}/workflow",
+        "method": "PUT",
+        "path": "/api/missions/91/workflow",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.04
+      },
+      {
+        "test": "Relire étapes",
+        "operation": "GET /api/missions/{missionId}/steps",
+        "method": "GET",
+        "path": "/api/missions/91/steps",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.01
+      },
+      {
+        "test": "Dupliquer mission et workflow",
+        "operation": "POST /api/missions/{id}/duplicate",
+        "method": "POST",
+        "path": "/api/missions/91/duplicate",
+        "role": "user",
+        "expected": 201,
+        "actual": 201,
+        "passed": true,
+        "seconds": 0.03,
+        "location": "http://127.0.0.1:8083/api/missions/92"
+      },
+      {
+        "test": "Relire workflow copié",
+        "operation": "GET /api/missions/{missionId}/workflow",
+        "method": "GET",
+        "path": "/api/missions/92/workflow",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.02
+      },
+      {
+        "test": "Supprimer copie sans exécution",
+        "operation": "DELETE /api/missions/{id}",
+        "method": "DELETE",
+        "path": "/api/missions/92",
+        "role": "user",
+        "expected": 204,
+        "actual": 204,
+        "passed": true,
+        "seconds": 0.04
+      },
+      {
+        "test": "Copie supprimée absente",
+        "operation": "GET /api/missions/{id}",
+        "method": "GET",
+        "path": "/api/missions/92",
+        "role": "user",
+        "expected": 404,
+        "actual": 404,
+        "passed": true,
+        "seconds": 0.02,
+        "error": {
+          "title": "Resource not found",
+          "detail": "Mission introuvable : 92",
+          "message": "Mission introuvable : 92"
+        },
+        "problem_details": true
+      },
+      {
+        "test": "Exécuter réellement M1",
+        "operation": "POST /api/missions/{missionId}/execute",
+        "method": "POST",
+        "path": "/api/missions/91/execute",
+        "role": "user",
+        "expected": 202,
+        "actual": 202,
+        "passed": true,
+        "seconds": 0.04,
+        "location": "/api/executions/31"
+      },
+      {
+        "test": "Lire exécution",
+        "operation": "GET /api/executions/{executionId}",
+        "method": "GET",
+        "path": "/api/executions/31",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.03
+      },
+      {
+        "test": "Historique exécutions",
+        "operation": "GET /api/missions/{missionId}/executions",
+        "method": "GET",
+        "path": "/api/missions/91/executions",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.03
+      },
+      {
+        "test": "Détail étapes exécutées",
+        "operation": "GET /api/executions/{executionId}/steps",
+        "method": "GET",
+        "path": "/api/executions/31/steps",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.04
+      },
+      {
+        "test": "Journal des tentatives",
+        "operation": "GET /api/executions/{executionId}/attempts",
+        "method": "GET",
+        "path": "/api/executions/31/attempts",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.04
+      },
+      {
+        "test": "Reprise refusée hors pause",
+        "operation": "POST /api/executions/{executionId}/resume",
+        "method": "POST",
+        "path": "/api/executions/31/resume",
+        "role": "user",
+        "expected": 409,
+        "actual": 409,
+        "passed": true,
+        "seconds": 0.03,
+        "error": {
+          "title": "Conflict",
+          "detail": "Cette exécution n'est pas en pause.",
+          "message": "Cette exécution n'est pas en pause."
+        },
+        "problem_details": true
+      },
+      {
+        "test": "Suppression avec historique refusée",
+        "operation": "DELETE /api/missions/{id}",
+        "method": "DELETE",
+        "path": "/api/missions/91",
+        "role": "user",
+        "expected": 409,
+        "actual": 409,
+        "passed": true,
+        "seconds": 0.03,
+        "error": {
+          "title": "Conflict",
+          "detail": "Cette mission a des executions : suppression refusee pour conserver l'historique.",
+          "message": "Cette mission a des executions : suppression refusee pour conserver l'historique."
+        },
+        "problem_details": true
+      },
+      {
+        "test": "Évaluation M6 réelle",
+        "operation": "POST /api/executions/{executionId}/evaluate",
+        "method": "POST",
+        "path": "/api/executions/31/evaluate",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.05
+      },
+      {
+        "test": "Contrôle M6 des métriques persistées",
+        "operation": "POST /api/monitoring/check",
+        "method": "POST",
+        "path": "/api/monitoring/check",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.06
+      },
+      {
+        "test": "Métriques invalides",
+        "operation": "POST /api/monitoring/check",
+        "method": "POST",
+        "path": "/api/monitoring/check",
+        "role": "user",
+        "expected": 400,
+        "actual": 400,
+        "passed": true,
+        "seconds": 0.03,
+        "error": {
+          "title": "Validation failed",
+          "detail": "One or more fields are invalid",
+          "message": "durationMs: doit être supérieur ou égal à 0; status: doit correspondre à \"COMPLETED|FAILED\"; attempts: doit être supérieur ou égal à 0; executionId: doit être supérieur à 0; tokensUsed: doit être supérieur ou égal à 0"
+        },
+        "problem_details": true
+      },
+      {
+        "test": "Génération et proposition",
+        "operation": "POST /api/missions",
+        "method": "POST",
+        "path": "/api/missions",
+        "role": "user",
+        "expected": 201,
+        "actual": 201,
+        "passed": true,
+        "seconds": 0.03,
+        "location": "http://127.0.0.1:8083/api/missions/93"
+      },
+      {
+        "test": "Génération IA réelle",
+        "operation": "POST /api/missions/{id}/generate",
+        "method": "POST",
+        "path": "/api/missions/93/generate",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.67
+      },
+      {
+        "test": "Canvas initial pour proposition",
+        "operation": "PUT /api/missions/{missionId}/workflow",
+        "method": "PUT",
+        "path": "/api/missions/93/workflow",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.05
+      },
+      {
+        "test": "Proposition IA réelle",
+        "operation": "POST /api/missions/{id}/proposals",
+        "method": "POST",
+        "path": "/api/missions/93/proposals",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 1.24
+      },
+      {
+        "test": "Appliquer proposition IA",
+        "operation": "POST /api/missions/{id}/proposals/{proposalId}/apply",
+        "method": "POST",
+        "path": "/api/missions/93/proposals/d95f0430-c9d7-43c0-b165-c807f3650aae/apply",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.08
+      },
+      {
+        "test": "Application idempotente",
+        "operation": "POST /api/missions/{id}/proposals/{proposalId}/apply",
+        "method": "POST",
+        "path": "/api/missions/93/proposals/d95f0430-c9d7-43c0-b165-c807f3650aae/apply",
+        "role": "user",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "seconds": 0.03
+      },
+      {
+        "test": "Instruction vide refusée",
+        "operation": "POST /api/missions/{id}/proposals",
+        "method": "POST",
+        "path": "/api/missions/93/proposals",
+        "role": "user",
+        "expected": 400,
+        "actual": 400,
+        "passed": true,
+        "seconds": 0.03,
+        "error": {
+          "title": "Validation failed",
+          "detail": "One or more fields are invalid",
+          "message": "instruction: ne doit pas être vide"
+        },
+        "problem_details": true
+      },
+      {
+        "test": "Proposition absente",
+        "operation": "POST /api/missions/{id}/proposals/{proposalId}/apply",
+        "method": "POST",
+        "path": "/api/missions/93/proposals/inexistante/apply",
+        "role": "user",
+        "expected": [
+          400,
+          404
+        ],
+        "actual": 400,
+        "passed": true,
+        "seconds": 0.03,
+        "error": {
+          "title": "Invalid request",
+          "detail": "Proposition introuvable. Générez une nouvelle proposition.",
+          "message": "Proposition introuvable. Générez une nouvelle proposition."
+        },
+        "problem_details": true
+      }
+    ]
+  },
+  "monitoringAccess": [
+    {
+      "test": "owner",
+      "execution": 31,
+      "expected": 200,
+      "actual": 200,
+      "passed": true
+    },
+    {
+      "test": "foreign",
+      "execution": 26,
+      "expected": 403,
+      "actual": 403,
+      "passed": true
+    },
+    {
+      "test": "missing",
+      "execution": 999999999,
+      "expected": 404,
+      "actual": 404,
+      "passed": true
+    },
+    {
+      "test": "admin",
+      "execution": 31,
+      "expected": 200,
+      "actual": 200,
+      "passed": true
+    }
+  ]
+}

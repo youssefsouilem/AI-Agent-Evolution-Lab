@@ -1,0 +1,11 @@
+.git
+.idea
+.mvn
+target
+data
+*.mv.db
+*.trace.db
+*.log
+*.iml
+.env
+.env.*

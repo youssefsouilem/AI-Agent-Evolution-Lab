@@ -1,0 +1,57 @@
+{
+  "source": "M2",
+  "exchange": "m2.events (topic, durable)",
+  "routingKey": "type d'événement, par exemple TOOL_EXECUTED",
+  "m7Queue": "m7.tools (clé #)",
+  "format": "message texte JSON",
+  "envelope": {
+    "eventId": "UUID",
+    "eventType": "voir ci-dessous",
+    "source": "M2",
+    "timestamp": "ISO-8601 UTC",
+    "payload": "objet dépendant du type"
+  },
+  "events": {
+    "MCP_SERVER_REGISTERED": {
+      "serverId": 1,
+      "name": "Données ventes",
+      "address": "http://localhost:8094"
+    },
+    "MCP_SERVER_DELETED": {
+      "serverId": 1,
+      "name": "Données ventes"
+    },
+    "TOOLS_DISCOVERED": {
+      "serverId": 1,
+      "serverName": "Données ventes",
+      "toolCount": 2
+    },
+    "TOOL_PERMISSIONS_UPDATED": {
+      "toolId": 2,
+      "toolName": "analyser_ventes",
+      "allowedAgents": [
+        "2"
+      ]
+    },
+    "TOOL_ACCESS_DENIED": {
+      "toolId": 2,
+      "toolName": "analyser_ventes",
+      "agentId": "1",
+      "reason": "AGENT_NOT_ALLOWED"
+    },
+    "TOOL_EXECUTED": {
+      "toolId": 2,
+      "toolName": "analyser_ventes",
+      "agentId": "2",
+      "status": "SUCCESS",
+      "durationMs": 120
+    }
+  },
+  "denialReasons": [
+    "TOOL_NOT_FOUND",
+    "TOOL_DISABLED",
+    "SERVER_UNAVAILABLE",
+    "AGENT_NOT_ALLOWED",
+    "POLICY_INACTIVE"
+  ]
+}

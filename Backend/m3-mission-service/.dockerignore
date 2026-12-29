@@ -1,0 +1,13 @@
+.git
+.idea
+.vscode
+
+.env
+.env.*
+application-local.properties
+
+ai-engine/
+infrastructure/
+
+*.log
+logs/

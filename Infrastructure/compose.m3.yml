@@ -1,0 +1,92 @@
+# M3 (Missions) seulement : sa base MySQL, le moteur LangGraph (Python) et le service.
+# Les services communs (Eureka, Config Server, Keycloak, RabbitMQ, M1) sont dans leurs propres fichiers.
+# Tout lancer, depuis la racine du projet : docker compose up -d --build
+# M3 et ses dependances seulement        : docker compose up -d --build m3
+# Chaque valeur ${M3_...} peut etre changee dans .env, sans toucher a ce fichier.
+services:
+
+  m3-mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: m3_mission_db
+      MYSQL_USER: m3
+      MYSQL_PASSWORD: ${M3_DB_PASSWORD:-m3-change-me}
+      MYSQL_ROOT_PASSWORD: ${M3_MYSQL_ROOT_PASSWORD:-m3-root-change-me}
+    ports: ["127.0.0.1:${M3_DB_PORT:-3307}:3306"]
+    volumes: ["m3_mysql_data:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysqladmin ping -h 127.0.0.1 -u m3 --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Moteur LangGraph. Pas de port ouvert : seul M3 l'appelle, avec ORCHESTRATOR_TOKEN.
+  m3-orchestrator:
+    build: ../Backend/m3-mission-service/ai-engine
+    image: m3-orchestrator:1.0
+    environment:
+      # real = les vrais agents de M1 ; mock = reponses simulees
+      M1_MODE: ${M3_M1_MODE:-real}
+      M1_BASE_URL: ${M3_M1_BASE_URL:-http://m1-agent-service:8081}
+      M1_BEARER_TOKEN: ${M3_M1_BEARER_TOKEN:-}
+      ORCHESTRATOR_TOKEN: ${M3_ORCHESTRATOR_TOKEN:-m3-token-change-me}
+      MAX_PARALLEL: ${M3_MAX_PARALLEL:-4}
+    volumes: ["m3_checkpoints:/data"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8093/health',timeout=2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  m3:
+    build: ../Backend/m3-mission-service
+    image: m3-mission-service:1.0
+    ports: ["127.0.0.1:8083:8083"]
+    environment:
+      DB_URL: jdbc:mysql://m3-mysql:3306/m3_mission_db
+      DB_USERNAME: m3
+      DB_PASSWORD: ${M3_DB_PASSWORD:-m3-change-me}
+      CONFIG_CLIENT_ENABLED: ${M3_CONFIG_CLIENT_ENABLED:-true}
+      CONFIG_SERVER_URL: ${M3_CONFIG_SERVER_URL:-http://config-server:8888}
+      CONFIG_PROFILE: ${M3_CONFIG_PROFILE:-default}
+      CONFIG_LABEL: ${M3_CONFIG_LABEL:-main}
+      ORCHESTRATOR_BASE_URL: http://m3-orchestrator:8093
+      ORCHESTRATOR_TOKEN: ${M3_ORCHESTRATOR_TOKEN:-m3-token-change-me}
+      EUREKA_ENABLED: ${M3_EUREKA_ENABLED:-true}
+      EUREKA_SERVER_URL: ${M3_EUREKA_SERVER_URL:-http://eureka-server:8761/eureka/}
+      # Les autres conteneurs appellent M3 par son nom
+      EUREKA_INSTANCE_PREFERIPADDRESS: "false"
+      EUREKA_INSTANCE_HOSTNAME: m3
+      # Adresse vide = M3 trouve M1 et M6 dans Eureka
+      M1_ENABLED: ${M3_M1_ENABLED:-true}
+      M1_BASE_URL: ${M3_M1_BASE_URL:-}
+      M6_ENABLED: ${M3_M6_ENABLED:-true}
+      M6_BASE_URL: ${M3_M6_BASE_URL:-}
+      SECURITY_ENABLED: ${M3_SECURITY_ENABLED:-true}
+      # Le jeton porte l'adresse localhost:8180 ; M3 lit les cles de Keycloak par host.docker.internal, comme les autres
+      KEYCLOAK_ISSUER_URI: ${M3_KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/ai-lab}
+      KEYCLOAK_JWKS_URL: ${M3_KEYCLOAK_JWKS_URL:-http://host.docker.internal:8180/realms/ai-lab/protocol/openid-connect/certs}
+      KEYCLOAK_AUDIENCE: ${M3_KEYCLOAK_AUDIENCE:-m3-mission-service}
+      AI_ROUTER_AGENT_ID: ${M3_AI_ROUTER_AGENT_ID:-}
+      AI_ROUTER_VERSION_ID: ${M3_AI_ROUTER_VERSION_ID:-}
+      # Fournisseur des agents crees par le mode automatique
+      AI_PROVISIONING_PROVIDER: ${M3_AI_PROVISIONING_PROVIDER:-groq}
+      AI_PROVISIONING_MODEL: ${M3_AI_PROVISIONING_MODEL:-openai/gpt-oss-20b}
+      # M7 enregistre les evenements des missions (exchange mission.events)
+      EVENTS_ENABLED: ${M3_EVENTS_ENABLED:-true}
+      NOTIFICATIONS_ENABLED: ${M3_NOTIFICATIONS_ENABLED:-false}
+      EVENTS_EXCHANGE: ${M3_EVENTS_EXCHANGE:-mission.events}
+      EVENTS_ROUTING_KEY: ${M3_EVENTS_ROUTING_KEY:-mission.lifecycle}
+      RABBITMQ_HOST: ${M3_RABBITMQ_HOST:-rabbitmq}
+      RABBITMQ_USERNAME: ${M3_RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${M3_RABBITMQ_PASSWORD:-guest}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      m3-mysql: {condition: service_healthy}
+      m3-orchestrator: {condition: service_healthy}
+      config-server: {condition: service_healthy}
+
+volumes:
+  m3_mysql_data:
+  m3_checkpoints:

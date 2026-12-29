@@ -1,0 +1,84 @@
+# M4 (Benchmark & Safety) seulement : sa base MySQL, son juge DeepEval et le service.
+# Les services communs (Eureka, Config Server, Gateway, Keycloak, RabbitMQ, M7) sont dans leurs propres fichiers.
+# Tout lancer, depuis la racine du projet : docker compose up -d --build
+# M4 et ses dependances seulement        : docker compose up -d --build m4-benchmark-service
+# Entre conteneurs, on utilise le NOM du service (m4-mysql, rabbitmq...), jamais localhost.
+services:
+
+  # Base de M4 seulement. M2 a m2-mysql (3311) et M3 a m3-mysql (3307) : nom, port et volume differents pour chacun.
+  m4-mysql:
+    image: mysql:8.4
+    ports:
+      - "3312:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: m4_benchmark
+      MYSQL_USER: maram
+      MYSQL_PASSWORD: maram123
+    volumes:
+      - m4_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-umaram", "-pmaram123"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  # DeepEval (Python) : note les reponses des agents pour M4. Pas de port ouvert : seul M4 l'appelle.
+  m4-evaluation-engine:
+    build: ../Backend/ai-services/evaluation-engine
+    image: m4-evaluation-engine:1.0
+    environment:
+      # gemini + cle = vrai juge IA ; none = calcul par mots-cles
+      JUDGE_PROVIDER: ${JUDGE_PROVIDER:-gemini}
+      JUDGE_MODEL: ${JUDGE_MODEL:-gemini-3.1-flash-lite}
+      GOOGLE_API_KEY: ${GEMINI_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8190/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  m4-benchmark-service:
+    build: ../Backend/m4-benchmark-service
+    image: m4-benchmark-service:1.0
+    ports:
+      - "8084:8084"
+    depends_on:
+      m4-mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+    environment:
+      # URL finale : jdbc:mysql://m4-mysql:3306/m4_benchmark
+      DB_HOST: m4-mysql
+      DB_PORT: "3306"
+      DB_NAME: m4_benchmark
+      DB_USER: maram
+      DB_PASSWORD: maram123
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_PREFERIPADDRESS: "false"
+      EUREKA_INSTANCE_HOSTNAME: m4-benchmark-service
+      CONFIG_SERVER_URL: http://config-server:8888
+      RABBITMQ_ENABLED: "true"
+      RABBITMQ_HOST: rabbitmq
+      # false : c'est M7 qui lit la file benchmarkQueue
+      RABBITMQ_TEST_CONSUMER: "false"
+      # Le jeton porte l'adresse localhost:8180 ; M4 lit les cles de Keycloak par host.docker.internal
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/ai-lab
+      KEYCLOAK_JWKS_URL: http://host.docker.internal:8180/realms/ai-lab/protocol/openid-connect/certs
+      # Juge IA : le conteneur DeepEval ci-dessous. S'il est arrete, M4 note par mots-cles.
+      EVALUATION_ENGINE_URL: http://m4-evaluation-engine:8190
+      # Facultatif, sans valeur ici : prise dans l'environnement si elle existe. Jamais de cle dans ce fichier.
+      GEMINI_API_KEY:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8084"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+volumes:
+  m4_mysql_data:
