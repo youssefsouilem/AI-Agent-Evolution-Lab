@@ -23,12 +23,16 @@ public class OptimizationEventProducer {
 
     public boolean available() { return rabbitTemplate.getIfAvailable() != null; }
 
-    /** Envoie l'événement (message persistant). Lève une exception si RabbitMQ ne répond pas. */
-    public void envoyerEvenement(String type, Map<String, Object> payload) {
+    /**
+     * Envoie l'événement (message persistant). Lève une exception si RabbitMQ ne répond pas.
+     * messageId : identifiant unique de l'événement. M7 s'en sert pour ne jamais l'enregistrer deux fois.
+     */
+    public void envoyerEvenement(String messageId, String type, Map<String, Object> payload) {
         RabbitTemplate template = rabbitTemplate.getIfAvailable();
         if (template == null) throw new IllegalStateException("RabbitMQ n'est pas configuré");
         template.convertAndSend(RabbitMQConfig.EXCHANGE, type, payload, m -> {
             m.getMessageProperties().setDeliveryMode(MessageDeliveryMode.PERSISTENT);
+            m.getMessageProperties().setMessageId(messageId);
             return m;
         });
         System.out.println("Notification envoyée à RabbitMQ : " + type + " " + payload);

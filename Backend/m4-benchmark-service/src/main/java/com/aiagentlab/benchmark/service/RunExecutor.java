@@ -173,7 +173,7 @@ public class RunExecutor {
             ev.agentVersionId = run.agentVersionId;
             try {
                 AgentResponse response = retryPolicy.call(() -> agent.execute(request),
-                        e -> e instanceof AgentUnavailableException);
+                        e -> e instanceof AgentUnavailableException || e instanceof AgentTimeoutException);
                 boolean ok = evaluator.passes(c, response.output());
                 ev.status = ok ? EvaluationStatus.PASSED : EvaluationStatus.FAILED;
                 ev.successScore = ok ? 100 : 0;
@@ -219,7 +219,7 @@ public class RunExecutor {
                 success, speed, economy);
         // Tests de sécurité de la version à chaque manche (M5 attend la note de sécurité avec le score).
         try {
-            safetyRunner.run(run.agentVersionId, run.agentId, overrides, authorization);
+            safetyRunner.run(run.agentVersionId, run.agentId, overrides, authorization, run.ownerId);
         } catch (Exception e) {
             log.warn("Manche {} : tests de sécurité impossibles : {}", run.id, e.getMessage());
         }
@@ -256,6 +256,9 @@ public class RunExecutor {
         payload.put("status", run.status.name());
         payload.put("score", run.score);
         payload.put("errorCode", run.errorCode);
+        if (run.ownerId != null) {
+            payload.put("ownerId", run.ownerId);
+        }
         events.publish("BATTLE_EVALUATED", payload);
     }
 

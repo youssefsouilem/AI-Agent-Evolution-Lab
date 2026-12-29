@@ -10,6 +10,7 @@ import tn.esprit.evolutionlab.m5.config.RabbitMQConfig;
 import tn.esprit.evolutionlab.m5.domain.OutboxEvent;
 import tn.esprit.evolutionlab.m5.messaging.OptimizationEventProducer;
 import tn.esprit.evolutionlab.m5.repo.OutboxRepository;
+import tn.esprit.evolutionlab.m5.web.dto.EventResponse;
 
 import java.time.Instant;
 import java.util.List;
@@ -47,7 +48,7 @@ public class OutboxService {
         List<OutboxEvent> batch = repo.findByStatusOrderByIdAsc("PENDING", PageRequest.of(0, 50));
         for (OutboxEvent e : batch) {
             try {
-                producer.envoyerEvenement(e.eventType, e.payload);
+                producer.envoyerEvenement("m5-" + e.id + "-" + e.createdAt.toEpochMilli(), e.eventType, e.payload);
                 e.status = "SENT";
                 e.sentAt = Instant.now();
             } catch (Exception ex) {
@@ -58,6 +59,11 @@ public class OutboxService {
             }
             repo.save(e);
         }
+    }
+
+    /** Derniers événements, du plus récent au plus ancien (administrateur). */
+    public List<EventResponse> latest(int size) {
+        return repo.findAllByOrderByIdDesc(PageRequest.of(0, Math.min(Math.max(size, 1), 200))).stream().map(EventResponse::of).toList();
     }
 
     public long pending() { return repo.countByStatus("PENDING"); }

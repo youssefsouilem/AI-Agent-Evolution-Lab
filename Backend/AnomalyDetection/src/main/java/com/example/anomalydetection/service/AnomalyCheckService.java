@@ -9,7 +9,7 @@ import com.example.anomalydetection.domain.DetectionSource;
 import com.example.anomalydetection.domain.ModelVersion;
 import com.example.anomalydetection.domain.Severity;
 import com.example.anomalydetection.repository.AnomalyCheckRepository;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +21,14 @@ public class AnomalyCheckService {
     private final AnomalyCheckRepository repository;
     private final ModelVersionService models;
     private final AnomalyEngineClient engine;
-    public AnomalyCheckService(AnomalyCheckRepository repository, ModelVersionService models, AnomalyEngineClient engine) { this.repository = repository; this.models = models; this.engine = engine; }
+    private final AnomalyEventOutboxService outbox;
+    public AnomalyCheckService(AnomalyCheckRepository repository, ModelVersionService models, AnomalyEngineClient engine,
+                               AnomalyEventOutboxService outbox) {
+        this.repository = repository;
+        this.models = models;
+        this.engine = engine;
+        this.outbox = outbox;
+    }
     public List<AnomalyCheck> findAll() { return repository.findAll(); }
     public AnomalyCheck findById(Long id) { return repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Anomaly check not found: " + id)); }
     @Transactional
@@ -33,7 +40,9 @@ public class AnomalyCheckService {
                 r.retryCount(), r.executionStatus(), assessment.score(), assessment.detected(), assessment.severity(),
                 assessment.reason(), assessment.blocking(), assessment.source(), model);
         if (assessment.detected()) check.setAlert(new Alert(assessment.severity(), assessment.reason().name().replace('_', ' '), check));
-        return repository.save(check);
+        AnomalyCheck saved = repository.saveAndFlush(check);
+        if (assessment.detected()) outbox.enqueue(saved);
+        return saved;
     }
     @Transactional
     public AnomalyCheck update(Long id, AnomalyCheckRequest r) {

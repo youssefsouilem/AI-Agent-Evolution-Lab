@@ -1,7 +1,7 @@
-from sqlalchemy import select
-
 from app.entities.models import AuditEvent, BattleResult, KnowledgeEdge, KnowledgeNode, Report, SourceConfig
 from app.exceptions.handlers import AppError
+
+NEWEST_FIRST = [('occurred_at', -1), ('received_at', -1)]
 
 
 class AnalyticsRepository:
@@ -15,37 +15,34 @@ class AnalyticsRepository:
         return item
 
     def events(self, owner=None, version=None, event_type=None, limit=500, offset=0):
-        query = select(AuditEvent)
+        flt = {}
         if owner is not None:
-            query = query.where(AuditEvent.owner_id == owner)
+            flt['owner_id'] = owner
         if version is not None:
-            # Filtrage indépendant du format JSON de MySQL ou SQLite.
-            query = query.where(AuditEvent.id.in_(select(BattleResult.event_id).where(BattleResult.agent_version_id == version)))
+            flt['id'] = {'$in': [battle.event_id for battle in self.db.find(BattleResult, {'agent_version_id': version})]}
         if event_type:
-            query = query.where(AuditEvent.type == event_type)
-        return list(self.db.scalars(query.order_by(AuditEvent.occurred_at.desc(), AuditEvent.received_at.desc()).limit(limit).offset(offset)))
+            flt['type'] = event_type
+        return self.db.find(AuditEvent, flt, NEWEST_FIRST, limit, offset)
 
     def scores(self, version, owner=None):
-        query = select(BattleResult, AuditEvent).join(AuditEvent, BattleResult.event_id == AuditEvent.id).where(
-            BattleResult.agent_version_id == version, BattleResult.status == 'COMPLETED', BattleResult.score.is_not(None))
+        """Manches terminees avec score pour une version, de la plus recente a la plus ancienne : [(resultat, evenement)]."""
+        battles = self.db.find(BattleResult, {'agent_version_id': version, 'status': 'COMPLETED', 'score': {'$ne': None}})
+        flt = {'id': {'$in': [battle.event_id for battle in battles]}}
         if owner is not None:
-            query = query.where(AuditEvent.owner_id == owner)
-        return self.db.execute(query.order_by(AuditEvent.occurred_at.desc(), AuditEvent.received_at.desc())).all()
+            flt['owner_id'] = owner
+        events = {event.id: event for event in self.db.find(AuditEvent, flt)}
+        pairs = [(battle, events[battle.event_id]) for battle in battles if battle.event_id in events]
+        pairs.sort(key=lambda pair: (pair[1].occurred_at, pair[1].received_at), reverse=True)
+        return pairs
 
     def sources(self):
-        return list(self.db.scalars(select(SourceConfig).order_by(SourceConfig.service)))
+        return self.db.find(SourceConfig, sort=[('service', 1)])
 
     def reports(self, owner=None):
-        query = select(Report)
-        if owner is not None:
-            query = query.where(Report.owner_id == owner)
-        return list(self.db.scalars(query.order_by(Report.created_at.desc()).limit(500)))
+        return self.db.find(Report, {} if owner is None else {'owner_id': owner}, [('created_at', -1)], 500)
 
     def nodes(self, owner=None):
-        query = select(KnowledgeNode)
-        if owner is not None:
-            query = query.where(KnowledgeNode.owner_id == owner)
-        return list(self.db.scalars(query.limit(2000)))
+        return self.db.find(KnowledgeNode, {} if owner is None else {'owner_id': owner}, limit=2000)
 
     def edges(self):
-        return list(self.db.scalars(select(KnowledgeEdge).limit(5000)))
+        return self.db.find(KnowledgeEdge, limit=5000)

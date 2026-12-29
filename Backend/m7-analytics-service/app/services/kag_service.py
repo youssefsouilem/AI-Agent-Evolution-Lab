@@ -3,8 +3,6 @@ import re
 import unicodedata
 from collections import defaultdict
 
-from sqlalchemy import select
-
 from app.entities.models import AuditEvent
 from app.services.event_service import event_dict
 from app.services.graph_service import GraphService
@@ -20,10 +18,8 @@ class KagService:
 
     def retrieve(self, question, owner, limit=50):
         # Le filtrage propriétaire précède toute recherche ou transmission au LLM.
-        query = select(AuditEvent)
-        if owner is not None:
-            query = query.where(AuditEvent.owner_id == owner)
-        records = list(self.db.scalars(query.order_by(AuditEvent.occurred_at.desc(), AuditEvent.id).limit(2000)))
+        records = self.db.find(AuditEvent, {} if owner is None else {'owner_id': owner},
+                               [('occurred_at', -1), ('_id', 1)], 2000)
         events = {event.id: event for event in records}
         graph = GraphService(self.db).read(owner)
         nodes = {node['id']: node for node in graph['nodes']}

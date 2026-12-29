@@ -1,5 +1,7 @@
 package tn.esprit.evolutionlab.m5.client;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Map;
@@ -10,7 +12,8 @@ public interface M4Client {
     String SPLIT_OPTIMIZATION = "OPTIMIZATION";
     String SPLIT_VALIDATION = "VALIDATION";
 
-    record BenchmarkRef(long id, String name, String version, String status) {
+    record BenchmarkRef(@Schema(example = "2") long id, @Schema(example = "Questions clients") String name,
+                        @Schema(example = "1.0") String version, @Schema(example = "Prêt") String status) {
         /** Un benchmark "Brouillon" ne peut pas servir à une optimisation (M4 répondrait 409). */
         public boolean ready() {
             if (status == null) return true;

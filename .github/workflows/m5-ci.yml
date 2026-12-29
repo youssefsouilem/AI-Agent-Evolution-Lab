@@ -1,0 +1,94 @@
+# Intégration continue de M5 (Optimisation).
+# À chaque push ou pull request qui touche M5 ou son moteur Optuna, GitHub vérifie tout seul que :
+#   1. M5 compile et ses tests passent
+#   2. le moteur Optuna respecte les réglages de départ et la graine
+#   3. M5 démarre vraiment dans Docker, avec PostgreSQL et le moteur
+name: M5 - Integration continue
+
+on:
+  push:
+    paths:
+      - "Backend/m5-optimization-service/**"
+      - "Backend/ai-services/optimization-engine/**"
+      - "Infrastructure/compose.m5.yml"
+      - ".github/workflows/m5-ci.yml"
+  pull_request:
+    paths:
+      - "Backend/m5-optimization-service/**"
+      - "Backend/ai-services/optimization-engine/**"
+      - "Infrastructure/compose.m5.yml"
+      - ".github/workflows/m5-ci.yml"
+  # Bouton "Run workflow" dans l'onglet Actions
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  m5:
+    name: M5 - compilation et tests (Java 17)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Recuperer le code
+        uses: actions/checkout@v7
+      - name: Installer Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: Backend/m5-optimization-service/pom.xml
+      - name: Compiler et tester
+        working-directory: Backend/m5-optimization-service
+        run: mvn -B verify
+
+  moteur:
+    name: Moteur Optuna - tests (Python 3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Recuperer le code
+        uses: actions/checkout@v7
+      - name: Installer Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: Backend/ai-services/optimization-engine/requirements.txt
+      - name: Installer les bibliotheques
+        working-directory: Backend/ai-services/optimization-engine
+        run: pip install -r requirements.txt pytest httpx
+      - name: Tester avec le vrai Optuna
+        working-directory: Backend/ai-services/optimization-engine
+        run: python -m pytest -v
+
+  docker:
+    name: Docker - M5 demarre avec sa base et son moteur
+    needs: [m5, moteur]
+    runs-on: ubuntu-latest
+    env:
+      # Valeur de test seulement : le vrai secret n'est jamais sur Git
+      M5_CLIENT_SECRET: secret-de-test-ci
+    steps:
+      - name: Recuperer le code
+        uses: actions/checkout@v7
+      - name: Construire et lancer les 3 conteneurs
+        run: docker compose -f Infrastructure/compose.m5.yml up -d --build
+      - name: Attendre que M5 reponde
+        run: |
+          for i in $(seq 60); do
+            curl -sf http://localhost:8085/welcome && exit 0
+            sleep 3
+          done
+          echo "M5 n'a pas demarre en 3 minutes"
+          exit 1
+      - name: Verifier la securite (401 sans jeton) et la documentation (200)
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8085/api/optimizations)
+          echo "GET /api/optimizations sans jeton : $code"
+          test "$code" = "401"
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8085/v3/api-docs)
+          echo "Documentation OpenAPI : $code"
+          test "$code" = "200"
+      - name: Afficher les journaux en cas d'erreur
+        if: failure()
+        run: docker compose -f Infrastructure/compose.m5.yml logs --tail 100

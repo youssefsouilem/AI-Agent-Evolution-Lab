@@ -25,6 +25,16 @@ import tn.esprit.evolutionlab.m5.repo.TrialRepository;
 import tn.esprit.evolutionlab.m5.security.CurrentUser;
 import tn.esprit.evolutionlab.m5.web.ApiException;
 import tn.esprit.evolutionlab.m5.web.StudyRequest;
+import tn.esprit.evolutionlab.m5.web.dto.ApplyResponse;
+import tn.esprit.evolutionlab.m5.web.dto.BestConfigurationResponse;
+import tn.esprit.evolutionlab.m5.web.dto.ImportanceResponse;
+import tn.esprit.evolutionlab.m5.web.dto.PageResponse;
+import tn.esprit.evolutionlab.m5.web.dto.ParameterResponse;
+import tn.esprit.evolutionlab.m5.web.dto.RenameResponse;
+import tn.esprit.evolutionlab.m5.web.dto.StatsResponse;
+import tn.esprit.evolutionlab.m5.web.dto.StudyResponse;
+import tn.esprit.evolutionlab.m5.web.dto.StudyStatusResponse;
+import tn.esprit.evolutionlab.m5.web.dto.TrialResponse;
 
 import java.time.Instant;
 import java.util.*;
@@ -82,13 +92,13 @@ public class StudyService {
         return s;
     }
 
-    public Map<String, Object> view(Study s, CurrentUser u) {
+    public StudyResponse view(Study s, CurrentUser u) {
         return StudyView.of(s, trials.findByStudyIdOrderByNumberAsc(s.id), u.admin(), props.mlflowUrl(), json);
     }
 
-    public Map<String, Object> get(long id, CurrentUser u) { return view(find(id, u), u); }
+    public StudyResponse get(long id, CurrentUser u) { return view(find(id, u), u); }
 
-    public Map<String, Object> list(CurrentUser u, String status, String q, boolean mine, boolean needsAttention, int page, int size) {
+    public PageResponse<StudyResponse> list(CurrentUser u, String status, String q, boolean mine, boolean needsAttention, int page, int size) {
         StudyStatus st = null;
         if (status != null && !status.isBlank()) {
             try { st = StudyStatus.valueOf(status.toUpperCase()); } catch (IllegalArgumentException e) { throw ApiException.invalid(Map.of("status", "Statut inconnu.")); }
@@ -111,73 +121,39 @@ public class StudyService {
         Page<Study> res = studies.findAll(spec, PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.DESC, "id")));
         Map<Long, List<Trial>> byStudy = res.getContent().isEmpty() ? Map.of()
                 : trials.findByStudyIdIn(res.getContent().stream().map(s -> s.id).toList()).stream().collect(Collectors.groupingBy(t -> t.studyId));
-        List<Map<String, Object>> content = res.getContent().stream()
+        List<StudyResponse> content = res.getContent().stream()
                 .map(s -> StudyView.of(s, byStudy.getOrDefault(s.id, List.of()), u.admin(), props.mlflowUrl(), json)).toList();
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("content", content);
-        out.put("page", res.getNumber());
-        out.put("size", res.getSize());
-        out.put("totalElements", res.getTotalElements());
-        return out;
+        return PageResponse.of(res, content);
     }
 
-    public Map<String, Object> trials(long id, CurrentUser u, int page, int size) {
+    public PageResponse<TrialResponse> trials(long id, CurrentUser u, int page, int size) {
         find(id, u);
         Page<Trial> res = trials.findByStudyIdOrderByNumberDesc(id, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 200)));
-        List<Map<String, Object>> content = res.getContent().stream().map(t -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("number", t.number);
-            m.put("params", t.params);
-            m.put("rawScores", t.rawScores);
-            m.put("score", t.score);
-            m.put("adjustedScore", t.adjustedScore);
-            m.put("safetyScore", t.safetyScore);
-            m.put("avgTokens", t.avgTokens);
-            m.put("avgLatencyMs", t.avgLatencyMs);
-            m.put("status", t.status);
-            return m;
-        }).toList();
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("content", content);
-        out.put("page", res.getNumber());
-        out.put("size", res.getSize());
-        out.put("totalElements", res.getTotalElements());
-        return out;
+        return PageResponse.of(res, res.getContent().stream().map(TrialResponse::of).toList());
     }
 
-    public Map<String, Object> best(long id, CurrentUser u) {
+    public BestConfigurationResponse best(long id, CurrentUser u) {
         Study s = find(id, u);
         if (s.status != COMPLETED && s.status != CANCELLED) throw ApiException.conflict("Les résultats ne sont pas encore disponibles.");
         BestConfiguration b = bests.findById(id).orElseThrow(() -> ApiException.conflict("Aucun résultat à afficher : aucun essai n'a abouti."));
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("trialNumber", b.trialNumber);
-        m.put("score", b.score);
-        m.put("safetyScore", b.safetyScore);
-        m.put("baselineScore", b.baselineScore);
-        m.put("validatedScore", b.validatedScore);
-        m.put("baselineValidatedScore", b.baselineValidatedScore);
-        m.put("validatedStdDev", b.validatedStdDev);
-        m.put("validatedOn", b.validatedScore == null ? null : "VALIDATION_SPLIT");
-        m.put("significant", b.significant);
-        m.put("params", b.params);
-        m.put("appliedToM1", b.appliedToM1);
-        m.put("appliedVersionId", b.appliedVersionId);
-        m.put("activated", b.activated);
-        return m;
+        return BestConfigurationResponse.of(b);
     }
 
-    public List<Map<String, Object>> importance(long id, CurrentUser u) {
+    public List<ImportanceResponse> importance(long id, CurrentUser u) {
         find(id, u);
         BestConfiguration b = bests.findById(id).orElse(null);
-        if (b != null && b.importance != null) return b.importance;
-        return engine.importance(id);   // étude en cours : calcul à la demande (409 si < 10 essais)
+        // étude en cours : calcul à la demande (409 si < 10 essais)
+        List<Map<String, Object>> rows = b != null && b.importance != null ? b.importance : engine.importance(id);
+        return rows.stream().map(ImportanceResponse::of).toList();
     }
 
     // ---------------------------------------------------------------- création et modification
 
-    public List<Map<String, Object>> parameters(long agentId, long versionId) { return m1.catalog(agentId, versionId); }
+    public List<ParameterResponse> parameters(long agentId, long versionId) {
+        return m1.catalog(agentId, versionId).stream().map(ParameterResponse::of).toList();
+    }
 
-    public Map<String, Object> create(StudyRequest r, CurrentUser u) {
+    public StudyStatusResponse create(StudyRequest r, CurrentUser u) {
         if (r.agentId() == null || r.baseVersionId() == null || r.benchmarkId() == null) {
             Map<String, String> f = new LinkedHashMap<>();
             if (r.agentId() == null) f.put("agentId", "Choisissez un agent.");
@@ -222,11 +198,11 @@ public class StudyService {
         event.put("benchmarkId", s.benchmarkId);
         event.put("userId", u.id());
         outbox.add("OPTIMIZATION_CREATED", event);
-        return Map.of("id", s.id, "status", s.status);
+        return new StudyStatusResponse(s.id, s.status);
     }
 
     /** Modification de la configuration : seulement tant que l'étude est PENDING (verrou sur la ligne). */
-    public Map<String, Object> update(long id, StudyRequest r, CurrentUser u) {
+    public StudyStatusResponse update(long id, StudyRequest r, CurrentUser u) {
         Study visible = find(id, u);
         List<Map<String, Object>> catalog = m1.catalog(visible.agentId, visible.baseVersionId);
         StudyValidator.Clean c = validator.validate(r, catalog);
@@ -247,7 +223,7 @@ public class StudyService {
             copyConfig(s, c);
             studies.save(s);
             studyTokens.remember(s.id, tokens.bearer());
-            return Map.<String, Object>of("id", s.id, "status", s.status);
+            return new StudyStatusResponse(s.id, s.status);
         });
     }
 
@@ -266,17 +242,17 @@ public class StudyService {
         s.searchSpace = c.searchSpace();
     }
 
-    public Map<String, Object> rename(long id, String name, CurrentUser u) {
+    public RenameResponse rename(long id, String name, CurrentUser u) {
         find(id, u);
         String n = name == null ? "" : name.trim();
         if (n.isEmpty() || n.length() > 80) throw ApiException.invalid(Map.of("name", "Donnez un nom à cette étude (80 caractères maximum)."));
         studies.updateName(id, n);
-        return Map.of("id", id, "name", n);
+        return new RenameResponse(id, n);
     }
 
     // ---------------------------------------------------------------- actions
 
-    public Map<String, Object> cancel(long id, CurrentUser u) {
+    public StudyStatusResponse cancel(long id, CurrentUser u) {
         Study s = find(id, u);
         if (studies.transition(id, ACTIVE, CANCELLED, "CANCELLED", null, Instant.now()) != 1) {
             throw ApiException.conflict("Cette étude n'est pas en cours.");
@@ -285,15 +261,15 @@ public class StudyService {
         trials.failRunning(id);
         Study fresh = studies.findById(id).orElse(s);
         bestService.compute(fresh, false);            // on garde le meilleur résultat, sans confirmation finale
-        outbox.add("OPTIMIZATION_CANCELLED", Map.of("studyId", id));
-        return Map.of("id", id, "status", CANCELLED);
+        outbox.add("OPTIMIZATION_CANCELLED", Map.of("studyId", id, "agentId", s.agentId, "userId", s.ownerId));
+        return new StudyStatusResponse(id, CANCELLED);
     }
 
-    public Map<String, Object> restart(long id, CurrentUser u) {
+    public StudyStatusResponse restart(long id, CurrentUser u) {
         find(id, u);
         if (studies.restart(id) != 1) throw ApiException.conflict("Seule une étude en échec peut être relancée.");
         studyTokens.remember(id, tokens.bearer());
-        return Map.of("id", id, "status", PENDING);
+        return new StudyStatusResponse(id, PENDING);
     }
 
     public void delete(long id, CurrentUser u) {
@@ -308,7 +284,7 @@ public class StudyService {
     }
 
     /** Applique la meilleure configuration : crée une version dans M1 (non activée par défaut). Idempotent. */
-    public Map<String, Object> apply(long id, boolean activate, CurrentUser u) {
+    public ApplyResponse apply(long id, boolean activate, CurrentUser u) {
         Study s = find(id, u);
         if (s.status != COMPLETED) throw ApiException.conflict("Cette optimisation n'est pas terminée.");
         BestConfiguration b = bests.findById(id).orElseThrow(() -> ApiException.conflict("Aucun résultat à appliquer."));
@@ -332,23 +308,13 @@ public class StudyService {
             throw e;
         }
         studies.updateApplyError(id, null);
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("versionId", b.appliedVersionId);
-        m.put("appliedToM1", b.appliedToM1);
-        m.put("activated", b.activated);
-        return m;
+        return new ApplyResponse(b.appliedVersionId, b.appliedToM1, b.activated);
     }
 
     // ---------------------------------------------------------------- admin
 
-    public Map<String, Object> stats() {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("total", studies.count());
-        m.put("running", studies.countByStatus(RUNNING));
-        m.put("pending", studies.countByStatus(PENDING));
-        m.put("failed", studies.countByStatus(FAILED));
-        m.put("completed", studies.countByStatus(COMPLETED));
-        m.put("cancelled", studies.countByStatus(CANCELLED));
-        return m;
+    public StatsResponse stats() {
+        return new StatsResponse(studies.count(), studies.countByStatus(RUNNING), studies.countByStatus(PENDING),
+                studies.countByStatus(FAILED), studies.countByStatus(COMPLETED), studies.countByStatus(CANCELLED));
     }
 }

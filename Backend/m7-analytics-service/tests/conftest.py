@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -7,7 +9,7 @@ from app.main import create_app
 
 @pytest.fixture
 def client():
-    app = create_app(Settings(database_url='sqlite+pysqlite:///:memory:', auth_mode='dev',
+    app = create_app(Settings(mongodb_uri=f'mongomock://{uuid4()}', auth_mode='dev',
                               eureka_enabled=False, _env_file=None))
     with TestClient(app) as client:
         yield client

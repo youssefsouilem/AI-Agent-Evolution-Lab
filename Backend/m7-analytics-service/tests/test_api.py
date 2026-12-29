@@ -71,6 +71,28 @@ def test_safety_and_annotation(client, admin):
     assert client.patch('/api/audit/safety-1/annotation', json={'annotation': 'note'}, headers={'X-Dev-User': 'alice'}).status_code == 403
 
 
+def test_m6_anomaly_events_remain_available_via_rest(client, admin):
+    source = {'service': 'M6', 'eventTypes': ['ANOMALY_DETECTED'], 'enabled': True}
+    assert client.post('/api/sources', json=source, headers=admin).status_code == 201
+    event = {
+        'eventId': 'c40e587f-4d7f-4c70-95c8-55f199a7d6e0',
+        'type': 'ANOMALY_DETECTED',
+        'source': 'M6',
+        'occurredAt': '2026-12-28T15:00:00Z',
+        'payload': {
+            'anomalyCheckId': 9, 'executionId': 77, 'agentId': 5, 'agentVersionId': 3,
+            'executionStatus': 'SUCCESS', 'severity': 'CRITICAL', 'reason': 'EXCESSIVE_RETRIES',
+            'anomalyScore': 0.85, 'blocking': True, 'detectionSource': 'RULE',
+            'checkedAt': '2026-12-28T15:00:00Z',
+        },
+    }
+    response = client.post('/api/events', json=event, headers=admin)
+    assert response.status_code == 201, response.text
+    assert response.json()['created'] is True
+    assert client.post('/api/events', json=event, headers=admin).json()['created'] is False
+    assert client.get('/api/audit?type=ANOMALY_DETECTED', headers=admin).json()[0]['payload']['executionId'] == 77
+
+
 def test_sources_crud(client, admin):
     payload = {'service': 'M1', 'endpoint': '/api/events', 'eventTypes': ['AGENT_CREATED'], 'enabled': True}
     created = client.post('/api/sources', json=payload, headers=admin)

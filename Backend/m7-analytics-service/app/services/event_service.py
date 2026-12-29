@@ -3,9 +3,7 @@ import json
 
 from pydantic import ValidationError
 
-from sqlalchemy import select
-
-from app.dto.schemas import BattlePayload, SafetyPayload
+from app.dto.schemas import AnomalyDetectedPayload, BattlePayload, SafetyPayload
 from app.entities.models import AuditEvent, BattleResult, SafetyResult, SourceConfig, now
 from app.exceptions.handlers import AppError
 from app.services.graph_service import GraphService
@@ -36,7 +34,7 @@ class EventService:
         self.db = db
 
     def ingest(self, message):
-        registered = self.db.scalars(select(SourceConfig).where(SourceConfig.service == message.source)).all()
+        registered = self.db.find(SourceConfig, {'service': message.source})
         configured_types = {name for source in registered if source.enabled for name in source.event_types}
         if not registered or message.type not in configured_types:
             raise AppError(422, 'Source non autorisée', 'Déclarez une source active acceptant ce type d’événement dans M7.')
@@ -48,6 +46,8 @@ class EventService:
                 payload = BattlePayload.model_validate(payload).model_dump()
             elif message.type == 'SAFETY_TEST_COMPLETED':
                 payload = SafetyPayload.model_validate(payload).model_dump()
+            elif message.type == 'ANOMALY_DETECTED':
+                payload = AnomalyDetectedPayload.model_validate(payload).model_dump(mode='json')
         except ValidationError:
             raise AppError(422, 'Résultat invalide', 'Le contenu du résultat ne respecte pas le contrat de cet événement.') from None
         if message.type not in {'BATTLE_EVALUATED', 'SAFETY_TEST_COMPLETED'} and not message.eventId:
@@ -61,7 +61,7 @@ class EventService:
                 raise AppError(409, 'Identifiant réutilisé', 'Cet identifiant est déjà associé à un autre événement.')
             return existing, False
         if message.type == 'BATTLE_EVALUATED':
-            prior = self.db.scalar(select(BattleResult).where(BattleResult.run_id == payload['runId']))
+            prior = self.db.first(BattleResult, {'run_id': payload['runId']})
             if prior:
                 event = self.db.get(AuditEvent, prior.event_id)
                 if event.payload != payload or event.owner_id != message.ownerId or event.correlation_id != message.correlationId:

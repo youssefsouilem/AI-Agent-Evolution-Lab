@@ -4,37 +4,25 @@ import Breadcrumb from '../../components/benchmark-safety/Breadcrumb'
 import PageHead from '../../components/common/PageHead'
 import { useM4 } from '../../components/benchmark-safety/M4Provider'
 
-const KINDS = [
-  ['Défis manuels', 'Évaluation classique', 'Écrivez chaque question et la réponse attendue, puis choisissez les poids du score.'],
-  ['Évaluation assistée', 'Évaluation assistée', 'Décrivez la tâche de l’agent : des défis sont suggérés (simulation) et un humain les valide avant usage.'],
-]
+const KIND = 'Défis manuels' // un seul type : les défis s’écrivent à la main
 const FIELDS = [['success', 'Réussite'], ['latency', 'Rapidité'], ['cost', 'Économie']]
 
 export default function NewBenchmark() {
   const { addBenchmark } = useM4()
   const navigate = useNavigate()
-  const [kind, setKind] = useState(KINDS[0][0])
   const [name, setName] = useState('')
   const [w, setW] = useState({ success: 70, latency: 20, cost: 10 })
   const total = w.success + w.latency + w.cost
 
   const create = async () => {
-    const id = await addBenchmark({ name: name.trim(), kind, weights: w }) // synchrone en démo, asynchrone avec le backend
+    const id = await addBenchmark({ name: name.trim(), kind: KIND, weights: w }) // synchrone en démo, asynchrone avec le backend
     if (id != null) navigate(`/benchmark-safety/studio?id=${id}`)
   }
 
   return (
     <>
       <Breadcrumb items={[{ label: 'Mes benchmarks', to: '/benchmark-safety/mes-benchmarks' }, { label: 'Nouveau benchmark' }]} />
-      <PageHead title="Comment souhaitez-vous évaluer votre agent ?" subtitle="Choisissez la manière de préparer vos défis. M1 fournit les versions d’agents à tester." />
-      <div className="chs">
-        {KINDS.map(([k, tag, desc]) => (
-          <button key={k} className="chc" aria-pressed={kind === k} onClick={() => setKind(k)}
-            style={kind === k ? { borderColor: 'var(--ac)', background: 'var(--al)' } : undefined}>
-            <span className="mu">{tag}</span><h3 style={{ margin: 0, color: 'var(--st)' }}>{k}</h3><span className="mu">{desc}</span>
-          </button>
-        ))}
-      </div>
+      <PageHead title="Nouveau benchmark" subtitle="Donnez un nom et choisissez les poids du score. Vous écrirez ensuite vos défis. M1 fournit les versions d’agents à tester." />
       <div className="cd" style={{ maxWidth: 760 }}>
         <b className="t">Nom et poids du score</b>
         <div style={{ margin: '10px 0' }}>
