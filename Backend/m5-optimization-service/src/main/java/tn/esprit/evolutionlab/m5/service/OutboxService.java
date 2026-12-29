@@ -48,7 +48,7 @@ public class OutboxService {
         List<OutboxEvent> batch = repo.findByStatusOrderByIdAsc("PENDING", PageRequest.of(0, 50));
         for (OutboxEvent e : batch) {
             try {
-                producer.envoyerEvenement(e.eventType, e.payload);
+                producer.envoyerEvenement("m5-" + e.id + "-" + e.createdAt.toEpochMilli(), e.eventType, e.payload);
                 e.status = "SENT";
                 e.sentAt = Instant.now();
             } catch (Exception ex) {

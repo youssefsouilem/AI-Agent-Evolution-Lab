@@ -248,6 +248,8 @@ public class RunnerService {
         if (studies.transition(s.id, List.of(StudyStatus.RUNNING), StudyStatus.COMPLETED, reason, null, Instant.now()) == 1) {
             Map<String, Object> p = new LinkedHashMap<>();
             p.put("studyId", s.id);
+            p.put("agentId", s.agentId);
+            p.put("userId", s.ownerId);                 // M7 montre l'événement à son propriétaire
             Trial b = BestService.bestTrial(trials.findByStudyIdOrderByNumberAsc(s.id)).orElse(null);
             p.put("bestTrialNumber", b == null ? null : b.number);
             p.put("score", b == null ? null : b.score);
@@ -259,7 +261,8 @@ public class RunnerService {
     private void fail(long id, String reason) {
         if (studies.transition(id, List.of(StudyStatus.RUNNING, StudyStatus.PENDING), StudyStatus.FAILED, null, reason, Instant.now()) == 1) {
             trials.failRunning(id);
-            outbox.add("OPTIMIZATION_FAILED", Map.of("studyId", id, "reason", reason));
+            studies.findById(id).ifPresent(s -> outbox.add("OPTIMIZATION_FAILED",
+                    Map.of("studyId", id, "agentId", s.agentId, "userId", s.ownerId, "reason", reason)));
         }
     }
 

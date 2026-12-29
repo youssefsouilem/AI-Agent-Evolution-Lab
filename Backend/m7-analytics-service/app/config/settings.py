@@ -21,12 +21,17 @@ class Settings(BaseSettings):
     rabbitmq_agent_exchange: str = 'agent.events'
     rabbitmq_agent_queue: str = 'm7.agent.events'
     rabbitmq_agent_routing_key: str = 'agent.#'
+    # M5 publie dans l'exchange topic `m5.events` (cle = type d'evenement) : M7 cree aussi sa propre file.
+    rabbitmq_optimization_exchange: str = 'm5.events'
+    rabbitmq_optimization_queue: str = 'm7.optimization.events'
     app_host: str = '127.0.0.1'
     app_port: int = 8087
     api_root_path: str = '/m7'
     cors_origins: list[str] = ['http://localhost:5177', 'http://127.0.0.1:5177']
     auth_mode: Literal['dev', 'keycloak'] = 'dev'
     keycloak_issuer: str = 'http://localhost:8180/realms/ai-lab'
+    # Adresse des cles de Keycloak. Vide = calculee avec keycloak_issuer. Dans Docker : host.docker.internal au lieu de localhost
+    keycloak_jwks_url: str = ''
     keycloak_audience: str = 'm7-analytics-service'
     allow_history_delete: bool = False
     eureka_enabled: bool = False
