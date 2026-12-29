@@ -94,6 +94,8 @@ ESPRIT, 2026-2027. Seven microservices, one React website, one shared infrastruc
 | Website (React) | 5173 |
 | Keycloak | 8180 |
 | RabbitMQ | 5672, management page 15672 |
+| Prometheus | 9090 |
+| Grafana | 3000 |
 
 ## Getting started (Windows, PowerShell)
 
@@ -173,6 +175,8 @@ Keycloak asks for a new password at the first login. A new user can also create 
 | Configuration of a service | http://localhost:8888/m5-optimization-service/default |
 | Keycloak console | http://localhost:8180 (`admin` / `admin-change-me`) |
 | RabbitMQ | http://localhost:15672 (`guest` / `guest`) |
+| Grafana: M5 dashboard | http://localhost:3000 (read without login) |
+| Prometheus | http://localhost:9090 |
 
 **Postman:** [one collection for the whole project](Documentation/Postman/AI-Agent-Evolution-Lab.postman_collection.json) (M1 to M7 through the Gateway, 401 and 403 included). Put the passwords in its variables, then run the folders in order. Detailed collections: [M2](Backend/m2-mcp-security-service/postman/M2-MCP-Security.postman_collection.json), [M3](Documentation/M3/M3-Validation.postman_collection.json), [M5](Backend/m5-optimization-service/postman/M5-Optimisation.postman_collection.json).
 
@@ -227,7 +231,7 @@ The seven services, their responsibilities and their databases did not change. T
 | M5: create, read, apply and delete a study | Also edit, rename, cancel and restart a study | Needed for a complete CRUD |
 | MLflow to follow the Optuna trials | Ready in the Optuna engine, but not started | The trials are already saved in PostgreSQL and shown on the website |
 
-**Added since validation 1:** sequence diagrams, account creation on the login page, automatic tests of M5 with GitHub Actions, and the whole project in one `docker compose up`.
+**Added since validation 1:** sequence diagrams, account creation on the login page, automatic tests of M5 with GitHub Actions, monitoring of M5 with Prometheus and Grafana, and the whole project in one `docker compose up`.
 
 ## Repository structure
 

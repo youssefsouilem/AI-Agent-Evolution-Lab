@@ -87,6 +87,16 @@ S'il est arrêté, M5 démarre avec ceux de `application.properties`.
 - http://localhost:8085/welcome affiche le message lu dans le Config Server.
 - `POST /actuator/refresh` (ADMIN) relit la configuration sans redémarrer M5.
 
+## Monitoring (Prometheus et Grafana)
+
+1. M5 publie ses mesures sur `/actuator/prometheus` : requêtes, temps de réponse, mémoire, connexions PostgreSQL.
+2. `config/MetricsConfig.java` ajoute deux mesures propres à M5 : `m5_studies` (études par statut) et `m5_events_waiting` (événements qui attendent RabbitMQ).
+3. **Prometheus** lit ces mesures toutes les 5 secondes : http://localhost:9090.
+4. **Grafana** les affiche dans le tableau « M5 - Optimisation » : http://localhost:3000.
+
+Pour voir le tableau bouger : arrêter M4 (`docker compose stop m4-benchmark-service`), puis demander la liste des benchmarks. Des réponses 503 apparaissent.
+Les fichiers sont dans `Infrastructure/compose.monitoring.yml` et `Infrastructure/monitoring/`.
+
 ## Tests
 
 | Quoi | Comment |

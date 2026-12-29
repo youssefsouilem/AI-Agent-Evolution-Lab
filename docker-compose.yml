@@ -19,3 +19,4 @@ include:
       - Infrastructure/compose.m6.yml
       - Infrastructure/compose.m7.yml
       - Infrastructure/compose.frontend.yml
+      - Infrastructure/compose.monitoring.yml
