@@ -1,7 +1,7 @@
 param([int]$Port = 8087, [ValidateSet('keycloak', 'dev')][string]$AuthMode = 'keycloak')
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
-# DATABASE_URL est lue dans .env ; aucune substitution silencieuse par SQLite.
+# MONGODB_URI est lue dans .env ; aucune substitution silencieuse par une autre base.
 $env:AUTH_MODE = $AuthMode
 $env:EUREKA_ENABLED = 'true'
 $env:EUREKA_SERVER_URL = 'http://127.0.0.1:8761/eureka/'

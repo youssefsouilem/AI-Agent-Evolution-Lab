@@ -32,6 +32,13 @@ public class RabbitEventPublisher implements EventPublisher {
         try {
             Map<String, Object> message = new LinkedHashMap<>();
             message.put("type", eventType);
+            // Identité du message pour M7 : eventId unique (pas de doublon), date, et propriétaire (sub Keycloak).
+            message.put("eventId", java.util.UUID.randomUUID().toString());
+            message.put("occurredAt", java.time.Instant.now().toString());
+            Object owner = payload.get("ownerId");
+            if (owner != null) {
+                message.put("ownerId", owner.toString());
+            }
             message.put("payload", payload);
             producer.envoyerNotification(mapper.writeValueAsString(message));
         } catch (Exception e) {

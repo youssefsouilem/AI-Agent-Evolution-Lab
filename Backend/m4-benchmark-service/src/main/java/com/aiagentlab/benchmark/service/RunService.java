@@ -115,6 +115,7 @@ public class RunService {
         run.agentVersionId = agentVersionId;
         run.total = (int) total;
         run.createdBy = user;
+        run.ownerId = com.aiagentlab.benchmark.security.CurrentUser.subject();
         run.retryOfRunId = retryOf;
         return run;
     }

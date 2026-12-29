@@ -25,8 +25,6 @@ dnspython==2.9.2
     # via py-eureka-client
 fastapi==0.168.0
     # via -r requirements.txt
-greenlet==3.5.6
-    # via sqlalchemy
 h11==0.16.0
     # via
     #   httpcore
@@ -67,14 +65,10 @@ pygments==2.21.0
     # via pytest
 pyjwt==2.15.1
     # via -r requirements.txt
-pymysql==1.2.4
-    # via -r requirements.txt
 pytest==9.2.0
     # via -r requirements.txt
 python-dotenv==1.2.4
     # via pydantic-settings
-sqlalchemy==2.0.59
-    # via -r requirements.txt
 starlette==1.10.0
     # via fastapi
 typing-extensions==4.16.0
@@ -85,7 +79,6 @@ typing-extensions==4.16.0
     #   pydantic
     #   pydantic-core
     #   pydantic-settings
-    #   sqlalchemy
     #   starlette
     #   typing-inspection
 typing-inspection==0.4.5
@@ -95,3 +88,13 @@ typing-inspection==0.4.5
     #   pydantic-settings
 uvicorn==0.56.0
     # via -r requirements.txt
+dnspython==2.9.2
+    # via pymongo
+mongomock==4.3.0
+    # via -r requirements.txt (tests)
+pika==1.5.2
+    # via -r requirements.txt
+pymongo==4.20.3
+    # via -r requirements.txt
+sentinels==1.1.1
+    # via mongomock

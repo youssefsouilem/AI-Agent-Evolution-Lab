@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useM4 } from '../../components/benchmark-safety/M4Provider'
+import { USE_API, useM4 } from '../../components/benchmark-safety/M4Provider'
 import DefisTab from '../../components/benchmark-safety/DefisTab'
 import ArenaTab from '../../components/benchmark-safety/ArenaTab'
 import ResultsTab from '../../components/benchmark-safety/ResultsTab'
 import Breadcrumb from '../../components/benchmark-safety/Breadcrumb'
 import RunsTab from '../../components/benchmark-safety/RunsTab'
+import M1AgentsPanel from '../../components/benchmark-safety/M1AgentsPanel'
 
 // Le benchmark ouvert vient de l'adresse : /benchmark-safety/studio?id=1
 export default function BenchmarkStudio() {
@@ -39,6 +40,7 @@ export default function BenchmarkStudio() {
         ))}
       </div>
       {tab === 'defis' && <DefisTab benchmark={b} />}
+      {tab === 'arene' && USE_API && <M1AgentsPanel />}
       {tab === 'arene' && <ArenaTab benchmark={b} />}
       {tab === 'manches' && <RunsTab benchmark={b} />}
       {tab === 'res' && <ResultsTab benchmark={b} />}

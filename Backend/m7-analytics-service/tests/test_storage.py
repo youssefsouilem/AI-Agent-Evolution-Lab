@@ -6,7 +6,7 @@ from conftest import battle
 
 
 def test_events_survive_application_restart(tmp_path):
-    config = Settings(database_url=f'sqlite+pysqlite:///{(tmp_path / "persistent.db").as_posix()}', auth_mode='dev', _env_file=None)
+    config = Settings(mongodb_uri=f'mongomock://persistent-{tmp_path.name}', auth_mode='dev', _env_file=None)
     admin = {'X-Dev-User': 'admin', 'X-Dev-Role': 'ADMIN'}
     with TestClient(create_app(config)) as client:
         assert client.post('/api/events', headers=admin, json=battle()).status_code == 201

@@ -12,7 +12,8 @@ Le frontend React M7 est intégré au frontend commun (`Frontend/`, page `/analy
 | Gateway commune | http://localhost:8089/m7/api/history |
 | Eureka commun | http://localhost:8761 |
 | Keycloak commun | http://localhost:8180/realms/ai-lab |
-| MySQL | m7_analytics, port 3306 |
+| MongoDB | base `m7_event_logging` (collections `audit_event`, `battle_result`, `safety_result`, `source_config`, `knowledge_node`, `knowledge_edge`, `analysis_report`), port 27017 |
+| RabbitMQ (optionnel) | file `benchmarkQueue` de M4, port 5672 |
 
 ## Ce qui fonctionne
 
@@ -22,8 +23,9 @@ Le frontend React M7 est intégré au frontend commun (`Frontend/`, page `/analy
 - Enregistrement Eureka sous `m7-analytics-service`, arrêt propre et route Gateway `/m7/**` avec suppression du préfixe.
 - Atelier Eureka/Actuator : `/health` vérifie la base, `/info` expose le nom et la version ; `health_check_url` et `status_page_url` sont déclarés dans le lifespan Eureka. Un test vérifie aussi l'arrêt du client.
 - Réception REST `/api/events`, validation, dédoublonnage, historique, comparaisons, alertes, sources, relations et rapports.
+- Écoute asynchrone de M4 par RabbitMQ (voir plus bas), en plus de la collecte REST.
 - Collecte périodique en lecture seule des API M1 à M6 configurées, avec statut visible pour chaque source.
-- Graphe de connaissances SQL persistant : événements, missions, exécutions, agents, versions et liens justifiés.
+- Graphe de connaissances persistant dans MongoDB : événements, missions, exécutions, agents, versions et liens justifiés.
 - KAG personnalisé : recherche d'entités dans la question, parcours du graphe jusqu'à quatre arêtes, sélection des preuves autorisées puis synthèse par un vrai LLM.
 - Les citations du LLM sont contrôlées contre les preuves sélectionnées. Les rapports sont enregistrés avec leurs preuves.
 
@@ -39,8 +41,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.lock.txt
 ```
 
-2. Créer MySQL `m7_analytics` et un utilisateur dédié ayant les droits SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX et REFERENCES uniquement sur cette base.
-3. Copier `.env.example` vers `.env`, puis configurer DATABASE_URL, SERVICE_CLIENT_SECRET et le fournisseur LLM. Encoder les caractères spéciaux dans l'URL SQLAlchemy. Ne jamais committer `.env`.
+2. Démarrer MongoDB (service Windows, ou `docker compose -f Infrastructure/compose.infra.yml up -d mongo`), port 27017. Rien à créer : la base `m7_event_logging` et ses collections apparaissent au premier enregistrement. MongoDB Compass permet de les voir (`mongodb://localhost:27017`).
+3. Copier `.env.example` vers `.env`, puis configurer MONGODB_URI, SERVICE_CLIENT_SECRET et le fournisseur LLM. Encoder les caractères spéciaux dans l'URL MongoDB. Ne jamais committer `.env`.
 4. Démarrer le Keycloak, l'Eureka et la Gateway communs de l'équipe.
 5. Dans le realm `ai-lab`, créer/importer le client public décrit dans `integration/m7-frontend-client.json`. Le scope par défaut `basic` est nécessaire au claim `sub` ; conserver aussi `roles`, `profile`, `email`, `web-origins` et `acr`.
 6. Configurer un client confidentiel `m7-collector` avec comptes de service. Il utilise `client_credentials` pour la collecte. Les API globales M1/M3 exigent actuellement ADMIN : attribuer seulement les droits effectivement nécessaires et réserver ce client au backend. Aucun secret dans le frontend.
@@ -51,8 +53,19 @@ python -m venv .venv
 .\Start-Integration.ps1
 ```
 
-Ce script active Keycloak et Eureka, et lit MySQL depuis `.env`. Il ne remplace pas silencieusement MySQL par SQLite.
-`Start-Local.ps1` reste un mode d'apprentissage explicite sans Keycloak, avec SQLite et accès local uniquement ; ne pas le confondre avec l'intégration sécurisée.
+Ce script active Keycloak et Eureka, et lit MongoDB depuis `.env`. Il ne bascule jamais en silence sur une autre base.
+`Start-Local.ps1` reste un mode d'apprentissage explicite sans Keycloak, avec le MongoDB local et accès local uniquement ; ne pas le confondre avec l'intégration sécurisée.
+
+## Communication asynchrone M4 → M7 (RabbitMQ)
+
+M4 publie `BATTLE_EVALUATED` et `SAFETY_TEST_COMPLETED` dans la file `benchmarkQueue` (format inchangé : `{"type":…,"payload":…}`).
+Avec `RABBITMQ_ENABLED=true`, M7 lit cette file et enregistre chaque événement dans MongoDB, sans doublon (`battle:<runId>` ou `eventId`).
+
+- Mettre `RABBITMQ_TEST_CONSUMER=false` dans M4 pour que son consommateur de test ne lise pas les messages avant M7.
+- Statut `ERROR` de M4 → `FAILED` dans M7. Le moteur de sécurité (`engine`), absent du message M4, reçoit la valeur `m4-safety`.
+- Sans `ownerId` dans le message, seul l'administrateur voit l'événement (périmètre plateforme).
+- Un message invalide est ignoré (journal), jamais rejoué. La collecte REST des autres modules continue en parallèle.
+- MongoDB (installation simple) n'a pas de transaction multi-documents : l'ingestion est idempotente, un message rejoué ne crée pas de doublon.
 
 ## Fournisseur IA
 

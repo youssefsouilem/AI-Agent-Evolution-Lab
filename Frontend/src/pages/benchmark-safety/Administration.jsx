@@ -66,11 +66,12 @@ export default function Administration() {
         <p className="mu" style={{ marginTop: 4 }}>Vue globale de tous les benchmarks, avec l’origine de chaque manche (manuelle ou lancée par M5).</p>
         <div style={{ overflowX: 'auto' }}>
           <table>
-            <thead><tr><th>Manche</th><th>Benchmark</th><th>Version</th><th>Jeu</th><th>Origine</th><th>Statut</th><th>Score</th><th></th></tr></thead>
+            <thead><tr><th>Manche</th><th>Propriétaire</th><th>Benchmark</th><th>Version</th><th>Jeu</th><th>Origine</th><th>Statut</th><th>Score</th><th></th></tr></thead>
             <tbody>
               {runs.length ? runs.map((r) => (
                 <tr key={r.id}>
                   <td><b>#{r.id}</b><br /><span className="mu">{r.date}</span></td>
+                  <td>{r.user || '—'}</td>
                   <td>{bench(r.benchmarkId)?.name || '—'}</td>
                   <td>{versionLabel(r.versionId)}</td>
                   <td>{splitLabel(r.split)}</td>
@@ -85,7 +86,7 @@ export default function Administration() {
                     ) : <button className="bt sm" disabled={r.status === 'RUNNING' || r.status === 'PENDING'} onClick={() => setConfirmId(r.id)}>Supprimer</button>}
                   </td>
                 </tr>
-              )) : <tr><td colSpan="8" className="mu">Aucune manche.</td></tr>}
+              )) : <tr><td colSpan="9" className="mu">Aucune manche.</td></tr>}
             </tbody>
           </table>
         </div>

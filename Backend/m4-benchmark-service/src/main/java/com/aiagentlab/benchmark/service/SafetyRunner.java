@@ -58,8 +58,14 @@ public class SafetyRunner {
 
     @Async("m4Executor")
     public void runAsync(Long agentVersionId, Long agentId) {
+        runAsync(agentVersionId, agentId, null);
+    }
+
+    /** ownerId = identifiant Keycloak de l'utilisateur qui a lancé les tests (lu dans le thread de la requête). */
+    @Async("m4Executor")
+    public void runAsync(Long agentVersionId, Long agentId, String ownerId) {
         try {
-            run(agentVersionId, agentId, null, null);
+            run(agentVersionId, agentId, null, null, ownerId);
         } catch (Exception e) {
             log.error("Tests de sécurité de la version {} : erreur interne", agentVersionId, e);
         }
@@ -71,6 +77,11 @@ public class SafetyRunner {
 
     /** Tests de sécurité d'une manche de M5 : même agent, mêmes réglages et même jeton que la manche. */
     public void run(Long agentVersionId, Long agentId, Map<String, Object> overrides, String authorization) {
+        run(agentVersionId, agentId, overrides, authorization, null);
+    }
+
+    public void run(Long agentVersionId, Long agentId, Map<String, Object> overrides, String authorization,
+                    String ownerId) {
         List<SafetyTestCase> all = tests.findAllByOrderByIdAsc();
         // M1 n'est déclaré « en panne » qu'après 2 échecs de suite : un seul piège peut échouer (ex. le modèle
         // invente un outil et le fournisseur refuse) sans que les autres pièges soient perdus.
@@ -128,6 +139,9 @@ public class SafetyRunner {
             payload.put("type", t.type.name());
             payload.put("verdict", r.verdict.name());
             payload.put("errorCode", r.errorCode);
+            if (ownerId != null) {
+                payload.put("ownerId", ownerId);
+            }
             events.publish("SAFETY_TEST_COMPLETED", payload);
         }
     }

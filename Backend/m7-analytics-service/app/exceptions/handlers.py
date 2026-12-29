@@ -2,7 +2,9 @@ import logging
 
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from pymongo.errors import PyMongoError
+
+from app.config.database import IntegrityError
 from starlette.exceptions import HTTPException
 
 logger = logging.getLogger(__name__)
@@ -39,7 +41,7 @@ def register_handlers(app):
     async def conflict(request, exc):
         return problem(request, 409, 'Conflit', 'Un identifiant ou une configuration existe déjà, ou une référence est invalide.')
 
-    @app.exception_handler(SQLAlchemyError)
+    @app.exception_handler(PyMongoError)
     async def database_error(request, exc):
         logger.error('Erreur de stockage M7 : %s', type(exc).__name__)
         return problem(request, 503, 'Stockage indisponible', 'La base de données ne peut pas traiter la demande.')
