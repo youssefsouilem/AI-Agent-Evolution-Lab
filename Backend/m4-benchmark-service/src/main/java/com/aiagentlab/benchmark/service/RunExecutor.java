@@ -173,7 +173,7 @@ public class RunExecutor {
             ev.agentVersionId = run.agentVersionId;
             try {
                 AgentResponse response = retryPolicy.call(() -> agent.execute(request),
-                        e -> e instanceof AgentUnavailableException);
+                        e -> e instanceof AgentUnavailableException || e instanceof AgentTimeoutException);
                 boolean ok = evaluator.passes(c, response.output());
                 ev.status = ok ? EvaluationStatus.PASSED : EvaluationStatus.FAILED;
                 ev.successScore = ok ? 100 : 0;

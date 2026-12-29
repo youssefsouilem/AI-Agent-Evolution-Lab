@@ -1,12 +1,14 @@
 package tn.esprit.evolutionlab.m5.client;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.util.List;
 import java.util.Map;
 
 /** Ce que M5 demande à M1 (service des agents). */
 public interface M1Client {
-    record AgentRef(long id, String name) {}
-    record VersionRef(long id, String label) {}
+    record AgentRef(@Schema(example = "1") long id, @Schema(example = "Agent ventes") String name) {}
+    record VersionRef(@Schema(example = "3") long id, @Schema(example = "Version 1 (active)") String label) {}
 
     List<AgentRef> agents();
     List<VersionRef> versions(long agentId);

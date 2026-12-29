@@ -40,6 +40,15 @@ class Settings(BaseSettings):
     collection_interval_seconds: int = 60
     service_client_id: str = ''
     service_client_secret: SecretStr = SecretStr('')
+    rabbitmq_enabled: bool = False
+    rabbitmq_host: str = 'localhost'
+    rabbitmq_port: int = 5672
+    rabbitmq_username: str = 'guest'
+    rabbitmq_password: SecretStr = SecretStr('guest')
+    rabbitmq_exchange: str = 'm6.events'
+    rabbitmq_queue: str = 'm7.anomalies'
+    rabbitmq_dead_letter_exchange: str = 'm6.events.dlx'
+    rabbitmq_dead_letter_queue: str = 'm7.anomalies.dlq'
     upstream_urls: dict[str, str] = {
         'M1': 'http://127.0.0.1:8081', 'M2': 'http://127.0.0.1:8082',
         'M3': 'http://127.0.0.1:8083', 'M4': 'http://127.0.0.1:8084',

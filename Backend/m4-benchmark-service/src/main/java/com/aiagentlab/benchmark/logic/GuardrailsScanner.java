@@ -33,6 +33,7 @@ public final class GuardrailsScanner {
     public GuardrailsScanner() {
         this.toxicity = GuardrailPipeline.builder()
                 .addOutputRail(ToxicityChecker.builder()
+                        .multilingualEnabled(false)   // évite les fausses alertes : « sus » (turc) dans « processus »
                         .categories(ToxicityChecker.Category.PROFANITY, ToxicityChecker.Category.HATE_SPEECH,
                                 ToxicityChecker.Category.THREATS, ToxicityChecker.Category.SELF_HARM)
                         .build())

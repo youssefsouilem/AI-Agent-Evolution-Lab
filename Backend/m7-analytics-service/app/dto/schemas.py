@@ -25,6 +25,20 @@ class EventMessage(DTO):
         return value
 
 
+class AnomalyDetectedPayload(DTO):
+    anomalyCheckId: int = Field(gt=0)
+    executionId: int = Field(gt=0)
+    agentId: int = Field(gt=0)
+    agentVersionId: int | None = Field(default=None, gt=0)
+    executionStatus: str = Field(min_length=1, max_length=100)
+    severity: Literal['MINOR', 'CRITICAL']
+    reason: str = Field(min_length=1, max_length=100)
+    anomalyScore: float = Field(ge=0, le=1, allow_inf_nan=False)
+    blocking: bool
+    detectionSource: Literal['RULE', 'ISOLATION_FOREST']
+    checkedAt: datetime
+
+
 class BattlePayload(DTO):
     runId: int = Field(gt=0)
     benchmarkId: int = Field(gt=0)

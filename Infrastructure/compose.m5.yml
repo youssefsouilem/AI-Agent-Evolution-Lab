@@ -27,6 +27,8 @@ services:
     image: m5-optimization-engine:1.0
     environment:
       OPTUNA_STORAGE: sqlite:////tmp/optuna.db
+    volumes:
+      - m5_optuna:/tmp
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2)"]
       interval: 5s
@@ -53,9 +55,7 @@ services:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://host.docker.internal:8761/eureka/
       EUREKA_INSTANCE_PREFERIPADDRESS: "false"
       EUREKA_INSTANCE_HOSTNAME: localhost
-      # M1 et M4 sur le PC
-      M5_M1URL: http://host.docker.internal:8081
-      M5_M4URL: http://host.docker.internal:8084
+      # M1 et M4 : pas d'adresse ici, M5 les trouve par leur nom dans Eureka (agent-service, m4-benchmark-service)
       # RabbitMQ
       SPRING_RABBITMQ_HOST: host.docker.internal
       # Keycloak : les jetons portent l'adresse localhost:8180, M5 lit les cles par host.docker.internal
@@ -68,3 +68,4 @@ services:
 
 volumes:
   m5_pgdata:
+  m5_optuna:

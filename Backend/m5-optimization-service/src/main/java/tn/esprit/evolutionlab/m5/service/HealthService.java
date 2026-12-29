@@ -11,11 +11,13 @@ import tn.esprit.evolutionlab.m5.client.M4Client;
 import tn.esprit.evolutionlab.m5.config.M5Properties;
 import tn.esprit.evolutionlab.m5.domain.Enums.StudyStatus;
 import tn.esprit.evolutionlab.m5.repo.StudyRepository;
+import tn.esprit.evolutionlab.m5.web.dto.HealthResponse;
+import tn.esprit.evolutionlab.m5.web.dto.HealthResponse.Capacity;
+import tn.esprit.evolutionlab.m5.web.dto.HealthResponse.Limits;
+import tn.esprit.evolutionlab.m5.web.dto.HealthResponse.ServiceStatus;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /** État des services dont M5 dépend (écran admin "Services"). Même forme que la maquette du frontend. */
 @Service
@@ -39,17 +41,12 @@ public class HealthService {
         this.props = props;
     }
 
-    private static Map<String, Object> svc(String key, String name, String status, String detail) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("key", key);
-        m.put("name", name);
-        m.put("status", status);
-        m.put("detail", detail);
-        return m;
+    private static ServiceStatus svc(String key, String name, String status, String detail) {
+        return new ServiceStatus(key, name, status, detail);
     }
 
-    public Map<String, Object> report() {
-        List<Map<String, Object>> list = new ArrayList<>();
+    public HealthResponse report() {
+        List<ServiceStatus> list = new ArrayList<>();
         list.add(svc("M5", "Service d'optimisation (M5)", "UP", "Lance et suit les optimisations."));
         list.add(engine.ping() ? svc("ENGINE", "Moteur d'optimisation (Optuna)", "UP", "Propose les réglages à tester.")
                 : svc("ENGINE", "Moteur d'optimisation (Optuna)", "DOWN", "Ne répond plus."));
@@ -61,25 +58,13 @@ public class HealthService {
         list.add(dbStatus());
         if (props.mlflowUrl() != null && !props.mlflowUrl().isBlank()) list.add(mlflowStatus());
 
-        Map<String, Object> capacity = new LinkedHashMap<>();
-        capacity.put("running", studies.countByStatus(StudyStatus.RUNNING));
-        capacity.put("max", props.maxConcurrent());
-        capacity.put("pending", studies.countByStatus(StudyStatus.PENDING));
-        Map<String, Object> limits = new LinkedHashMap<>();
-        limits.put("activePerAgent", 1);
-        limits.put("simultaneous", props.maxConcurrent());
-        limits.put("minTrials", 5);
-        limits.put("maxTrials", 100);
-        limits.put("maxDurationMinutes", 120);
-
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("services", list);
-        out.put("capacity", capacity);
-        out.put("limits", limits);
-        return out;
+        Capacity capacity = new Capacity(studies.countByStatus(StudyStatus.RUNNING), props.maxConcurrent(),
+                studies.countByStatus(StudyStatus.PENDING));
+        Limits limits = new Limits(1, props.maxConcurrent(), 5, 100, 120);
+        return new HealthResponse(list, capacity, limits);
     }
 
-    private Map<String, Object> rabbitStatus() {
+    private ServiceStatus rabbitStatus() {
         String name = "Journal des événements (M7)";
         long pending = outbox.pending();
         ConnectionFactory cf = rabbit.getIfAvailable();
@@ -92,7 +77,7 @@ public class HealthService {
         }
     }
 
-    private Map<String, Object> dbStatus() {
+    private ServiceStatus dbStatus() {
         try {
             studies.count();
             return svc("DB", "Base de données", "UP", "Stocke les études, les essais et l'état de la recherche.");
@@ -101,7 +86,7 @@ public class HealthService {
         }
     }
 
-    private Map<String, Object> mlflowStatus() {
+    private ServiceStatus mlflowStatus() {
         String name = "Suivi des essais (MLflow)";
         try {
             RestClient.create().get().uri(props.mlflowUrl() + "/health").retrieve().toBodilessEntity();
