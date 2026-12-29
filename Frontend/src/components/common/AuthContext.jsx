@@ -3,6 +3,8 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { clearCapabilitiesCache, getMe } from '../../services/agentApi'
 import { initializeAuthentication, keycloakMode, logout as closeSession } from '../../services/authToken'
 const AuthContext = createContext(null)
+const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
+
 export function AuthProvider({children}) {
   const [identity, setIdentity] = useState(null)
   const [role, setRoleState] = useState('USER')
@@ -10,40 +12,50 @@ export function AuthProvider({children}) {
   const [toast, setToast] = useState(null)
   const [error, setError] = useState('')
   const refreshProfile = useCallback(async () => {
-    try { setProfile(await getMe()) } catch { /* Les autres modules restent accessibles si M1 est indisponible. */ }
+    try {
+      const nextProfile = await getMe()
+      setProfile(nextProfile)
+      setRoleState(String(nextProfile?.role).toUpperCase() === 'ADMIN' ? 'ADMIN' : 'USER')
+    } catch {
+      setProfile(null)
+      setRoleState('USER')
+    }
   }, [])
   useEffect(() => {
     let active = true
-    initializeAuthentication().then(session => {
+    const authentication = USE_MOCK ? Promise.resolve(null) : initializeAuthentication()
+    authentication.then(session => {
       if (!active) return
       const claims = session?.tokenParsed || {}
-      const canAdmin = keycloakMode
-        ? (claims.realm_access?.roles || []).some(r => ['ADMIN', 'ROLE_ADMIN'].includes(r.toUpperCase()))
-        : true
-      setIdentity({id: claims.sub || 'dev-user', name: claims.preferred_username || 'Utilisateur local', canAdmin})
-      setRoleState(canAdmin && keycloakMode ? 'ADMIN' : 'USER')
-      refreshProfile()
+      setIdentity({
+        id: claims.sub || (USE_MOCK ? 'demo-user' : 'local-user'),
+        name: claims.preferred_username || (USE_MOCK ? 'Utilisateur démo' : 'Utilisateur local'),
+      })
+      setRoleState('USER')
+      void refreshProfile()
     }).catch(() => {if (active) setError('Connexion Keycloak impossible. Vérifiez le serveur 8180 et le client ai-lab-frontend.')})
     return () => { active = false }
   }, [refreshProfile])
   useEffect(() => {
-    const refresh = () => { if (identity && document.visibilityState === 'visible') refreshProfile() }
+    const refresh = () => { if (identity && document.visibilityState === 'visible') void refreshProfile() }
     window.addEventListener('focus', refresh)
     return () => window.removeEventListener('focus', refresh)
   }, [identity, refreshProfile])
   const setRole = value => {
-    const next = value === 'ADMIN' && identity?.canAdmin ? 'ADMIN' : 'USER'
+    if (!USE_MOCK) return
+    const next = String(value).toUpperCase() === 'ADMIN' ? 'ADMIN' : 'USER'
     setRoleState(next)
-    if (!keycloakMode) localStorage.setItem('evolution-lab-role', next)
+    localStorage.setItem('evolution-lab-role', next)
     clearCapabilitiesCache()
+    void refreshProfile()
   }
   if (!identity) return <main style={{padding:32}}><h1>Evolution Lab</h1><p role="status">{error || 'Connexion sécurisée à Keycloak…'}</p>{error && <button onClick={() => window.location.reload()}>Réessayer</button>}</main>
   return <AuthContext.Provider value={{
-    user: {...identity, role}, role, isAdmin: role === 'ADMIN', canAdmin: identity.canAdmin,
-    secured: keycloakMode, limits: profile?.limits || {maxAgents: null}, usage: profile?.usage || {agents: 0},
+    user: {...identity, role}, role, isAdmin: role === 'ADMIN', canAdmin: USE_MOCK && role === 'ADMIN',
+    secured: keycloakMode && !USE_MOCK, limits: profile?.limits || {maxAgents: null}, usage: profile?.usage || {agents: 0},
     capabilities: profile?.capabilities || {}, refreshProfile, setRole,
     toggleRole: () => setRole(role === 'ADMIN' ? 'USER' : 'ADMIN'),
-    logout: () => keycloakMode ? closeSession() : window.location.reload(),
+    logout: () => keycloakMode && !USE_MOCK ? closeSession() : window.location.reload(),
     toast, setToast, clearToast: () => setToast(null),
   }}>{children}</AuthContext.Provider>
 }
