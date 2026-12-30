@@ -37,7 +37,7 @@ services:
 
   m5-optimization-service:
     build: ../Backend/m5-optimization-service
-    image: m5-optimization-service:1.0
+    image: m5-optimization-service:1.1
     ports:
       - "8085:8085"
     depends_on:

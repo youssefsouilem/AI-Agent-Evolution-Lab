@@ -94,6 +94,8 @@ ESPRIT, 2026-2027. Seven microservices, one React website, one shared infrastruc
 | Website (React) | 5173 |
 | Keycloak | 8180 |
 | RabbitMQ | 5672, management page 15672 |
+| Prometheus | 9090 |
+| Grafana | 3000 |
 
 ## Getting started (Windows, PowerShell)
 
@@ -173,8 +175,10 @@ Keycloak asks for a new password at the first login. A new user can also create 
 | Configuration of a service | http://localhost:8888/m5-optimization-service/default |
 | Keycloak console | http://localhost:8180 (`admin` / `admin-change-me`) |
 | RabbitMQ | http://localhost:15672 (`guest` / `guest`) |
+| Grafana: M5 dashboard | http://localhost:3000 (read without login) |
+| Prometheus | http://localhost:9090 |
 
-**Postman collections:** [M2](Backend/m2-mcp-security-service/postman/M2-MCP-Security.postman_collection.json), [M3](Documentation/M3/M3-Validation.postman_collection.json), [M5](Backend/m5-optimization-service/postman/M5-Optimisation.postman_collection.json).
+**Postman:** [one collection for the whole project](Documentation/Postman/AI-Agent-Evolution-Lab.postman_collection.json) (M1 to M7 through the Gateway, 401 and 403 included). Put the passwords in its variables, then run the folders in order. Detailed collections: [M2](Backend/m2-mcp-security-service/postman/M2-MCP-Security.postman_collection.json), [M3](Documentation/M3/M3-Validation.postman_collection.json), [M5](Backend/m5-optimization-service/postman/M5-Optimisation.postman_collection.json).
 
 ## Demo scenario: customer complaint
 
@@ -212,6 +216,23 @@ Main fields of the answer (more than 30 seconds: slow, but not blocking):
 | M7 | The other services continue. RabbitMQ keeps the messages until M7 is back |
 | RabbitMQ | M1, M3, M5 and M6 keep their events in their database and send them later. M2 and M4 write a warning and continue |
 
+## Differences from the first design (validation 1)
+
+The seven services, their responsibilities and their databases did not change. These points did:
+
+| Planned in validation 1 | Delivered | Reason |
+|---|---|---|
+| M3 → M6: `POST /api/anomalies/detect` | `POST /api/anomaly-checks` | The diagnostic is saved, so it can be read again and linked to an alert |
+| M6 can ask M1 for more details about a version | M6 only uses the metrics sent by M3 | M3 already sends the duration, tokens, retries and status. One call less, and M6 still answers if M1 is down |
+| M7 only reads events (`/api/events`, `/api/analytics/summary`) | M7 is a Python service with a history, a knowledge graph and a question assistant (`/m7/api/...`) | Events are easier to understand when they are linked, and an answer always shows its evidence |
+| One RabbitMQ exchange `evolution.events` for everyone | Each service has its own exchange or queue (see [Asynchronous events](#asynchronous-events-rabbitmq)) | Each member can change their messages without breaking the others |
+| Broker acknowledgement and retry | M1, M3, M5 and M6 also save each event in their database before sending it (outbox) | No event is lost when RabbitMQ is down |
+| M5 → M4: Resilience4j | Timeout and 3 attempts written in M5 (`client/Http.java`), then a controlled error | The need was small: one library less, and the same behaviour |
+| M5: create, read, apply and delete a study | Also edit, rename, cancel and restart a study | Needed for a complete CRUD |
+| MLflow to follow the Optuna trials | Ready in the Optuna engine, but not started | The trials are already saved in PostgreSQL and shown on the website |
+
+**Added since validation 1:** sequence diagrams, account creation on the login page, automatic tests of M5 with GitHub Actions, monitoring of M5 with Prometheus and Grafana, and the whole project in one `docker compose up`.
+
 ## Repository structure
 
 ```
@@ -219,7 +240,7 @@ AI-Agent-Evolution-Lab/
 ├── Backend/            microservices, Python engines, Gateway, Eureka, Config Server
 ├── Frontend/           React website
 ├── Infrastructure/     Docker Compose files, Keycloak realm
-├── Documentation/      diagrams, Config Server guide, Keycloak realm, presentation
+├── Documentation/      diagrams, Postman, Config Server guide, Keycloak realm, presentation
 ├── .github/workflows/  automatic tests of M5
 ├── docker-compose.yml  starts the whole project
 ├── .env.example        list of the variables, without secrets

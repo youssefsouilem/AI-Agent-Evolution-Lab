@@ -58,10 +58,9 @@ public class ApiGatewayApplication {
                 .route("m7-analytics", r -> r.path("/m7/**")
                         .filters(f -> f.stripPrefix(1))
                         .uri("lb://m7-analytics-service"))
-                // Ancien service de journalisation conservé pour l'équipe.
-                // M7 - Journal des événements
-                .route("m7-event-logging", r -> r.path("/api/events", "/api/events/**")
-                        .uri("http://localhost:8087"))   // M7 is not a Eureka client
+                // M7 - Envoi d'un événement en REST (administrateur) ; M7 est trouvé par son nom dans Eureka
+                .route("m7-events", r -> r.path("/api/events", "/api/events/**")
+                        .uri("lb://m7-analytics-service"))
 
                 // Swagger: OpenAPI docs of each service, read through the gateway
                 // (/docs/m1 -> agent-service /v3/api-docs). PreserveHostHeader makes the
